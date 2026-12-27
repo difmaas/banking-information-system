@@ -28,7 +28,14 @@ class CustomerForm
                 Textarea::make('address')
                     ->columnSpanFull(),
                 TextInput::make('occupation'),
+                TextInput::make('work_duration')
+                    ->label('Lama Bekerja (tahun)')
+                    ->numeric()
+                    ->minValue(0)
+                    ->maxValue(80),
                 TextInput::make('monthly_income')
+                    ->numeric(),
+                TextInput::make('monthly_expense')
                     ->numeric(),
                 TextInput::make('collectibility')
                     ->required()

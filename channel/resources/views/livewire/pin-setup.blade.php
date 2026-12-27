@@ -1,4 +1,7 @@
 <div class="flex flex-col gap-6">
+    <span class="flex size-11 items-center justify-center rounded-2xl border-[1.5px] border-foreground bg-brand-lime text-foreground shadow-sm">
+        <x-lucide-shield-check class="size-5" />
+    </span>
     <x-auth-header
         :title="__('Buat PIN Anda')"
         :description="__('PIN digunakan untuk mengunci sesi dan mengonfirmasi transaksi.')"

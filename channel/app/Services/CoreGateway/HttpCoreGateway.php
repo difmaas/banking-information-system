@@ -7,6 +7,7 @@ use App\Exceptions\CoreGatewayException;
 use App\Models\CommunicationLog;
 use App\Support\HmacSigner;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 class HttpCoreGateway implements CoreGateway
 {
@@ -98,15 +99,19 @@ class HttpCoreGateway implements CoreGateway
         $token = (string) config('services.core.service_token');
         $secret = (string) config('services.core.hmac_secret');
         $headers = array_merge(
-            ['Accept' => 'application/json', 'Content-Type' => 'application/json'],
+            [
+                'Accept' => 'application/json',
+                'Content-Type' => 'application/json',
+                'X-Actor-Id' => (string) (auth()->id() ?? 0),
+            ],
             HmacSigner::headers($method, $path, $body, $token, $secret),
         );
 
         $idempotencyKey = request()->header('Idempotency-Key');
 
-        if (is_string($idempotencyKey) && $idempotencyKey !== '') {
-            $headers['Idempotency-Key'] = $idempotencyKey;
-        }
+        $headers['Idempotency-Key'] = is_string($idempotencyKey) && $idempotencyKey !== ''
+            ? $idempotencyKey
+            : (string) Str::uuid();
 
         $startedAt = microtime(true);
         $response = Http::withHeaders($headers)

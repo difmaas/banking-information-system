@@ -8,6 +8,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Get;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -15,6 +16,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 
 class VerifyLoan extends Page implements HasTable
 {
@@ -45,8 +47,17 @@ class VerifyLoan extends Page implements HasTable
                 TextColumn::make('status')->badge(),
             ])
             ->recordActions([
+                Action::make('documents')
+                    ->label('Lihat Berkas')
+                    ->color('gray')
+                    ->modalHeading(fn (Loan $record): string => 'Berkas Pengajuan #'.$record->id)
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Tutup')
+                    ->modalContent(fn (Loan $record): View => view('filament.partials.loan-verification', [
+                        'loan' => $record->load(['customer.documents', 'customer.creditHistories']),
+                    ])),
                 Action::make('verify')
-                    ->label('Periksa Berkas')
+                    ->label('Verifikasi')
                     ->form([
                         Select::make('decision')
                             ->label('Keputusan')
@@ -57,6 +68,7 @@ class VerifyLoan extends Page implements HasTable
                             ->required(),
                         Textarea::make('reason')
                             ->label('Alasan')
+                            ->required(fn (Get $get): bool => $get('decision') === 'Tolak')
                             ->rows(3),
                     ])
                     ->action(function (Loan $record, array $data): void {

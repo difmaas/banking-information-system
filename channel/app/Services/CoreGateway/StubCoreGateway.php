@@ -21,7 +21,9 @@ class StubCoreGateway implements CoreGateway
             'phone' => '081234567890',
             'address' => 'Jl. Contoh No. 1, Medan',
             'occupation' => 'Karyawan Swasta',
+            'work_duration' => 4,
             'monthly_income' => 7500000,
+            'monthly_expense' => 2750000,
             'collectibility' => 'Lancar',
         ];
     }
@@ -137,8 +139,14 @@ class StubCoreGateway implements CoreGateway
                 'product' => 'Kredit Multiguna',
                 'amount' => 25000000,
                 'tenor_months' => 24,
+                'purpose' => 'Kebutuhan modal usaha',
                 'status' => 'Aktif',
-                'outstanding' => 18750000,
+                'outstanding' => 19791666.70,
+                'accrued_interest' => 0,
+                'penalty_outstanding' => 0,
+                'advance_balance' => 0,
+                'days_past_due' => 0,
+                'collectibility' => 'Lancar',
                 'disbursed_at' => now()->subMonths(6)->toDateString(),
             ],
         ];
@@ -162,21 +170,55 @@ class StubCoreGateway implements CoreGateway
             'product' => 'Kredit Multiguna',
             'amount' => 25000000,
             'tenor_months' => 24,
+            'purpose' => 'Kebutuhan modal usaha',
             'status' => 'Aktif',
-            'outstanding' => 18750000,
+            'outstanding' => 19791666.70,
+            'accrued_interest' => 0,
+            'penalty_outstanding' => 0,
+            'advance_balance' => 0,
+            'days_past_due' => 0,
+            'collectibility' => 'Lancar',
             'interest_rate' => 1.25,
+            'applied_at' => now()->subMonths(7)->toDateString(),
+            'approved_at' => now()->subMonths(7)->toDateString(),
             'disbursed_at' => now()->subMonths(6)->toDateString(),
+            'rejection_reason' => null,
+            'timeline' => [
+                ['key' => 'diajukan', 'label' => 'Diajukan', 'state' => 'done', 'at' => now()->subMonths(7)->toISOString(), 'note' => null],
+                ['key' => 'verifikasi', 'label' => 'Verifikasi Awal', 'state' => 'done', 'at' => now()->subMonths(7)->toISOString(), 'note' => null],
+                ['key' => 'analisis', 'label' => 'Analisis Kelayakan', 'state' => 'done', 'at' => now()->subMonths(7)->toISOString(), 'note' => 'Layak'],
+                ['key' => 'persetujuan', 'label' => 'Persetujuan', 'state' => 'done', 'at' => now()->subMonths(7)->toISOString(), 'note' => null],
+                ['key' => 'akad', 'label' => 'Akad', 'state' => 'done', 'at' => now()->subMonths(6)->toISOString(), 'note' => null],
+                ['key' => 'dicairkan', 'label' => 'Dicairkan', 'state' => 'done', 'at' => now()->subMonths(6)->toISOString(), 'note' => null],
+            ],
         ];
     }
 
     public function getCustomerLoanInstallments(int $customerId, int $loanId): array
     {
-        return collect(range(1, 6))->map(fn (int $number): array => [
-            'number' => $number,
-            'due_date' => now()->addMonths($number - 6)->toDateString(),
-            'amount' => 1250000,
-            'status' => $number <= 5 ? 'Lunas' : 'Belum Lunas',
-        ])->all();
+        $tenor = 24;
+        $amountCents = 25000000 * 100;
+        $principalCents = intdiv($amountCents, $tenor);
+        $remainderCents = $amountCents % $tenor;
+        $interest = round(25000000 * 1.25 / 100, 2);
+
+        return collect(range(1, $tenor))->map(function (int $number) use ($tenor, $principalCents, $remainderCents, $interest): array {
+            $principal = ($principalCents + ($number === $tenor ? $remainderCents : 0)) / 100;
+
+            return [
+                'number' => $number,
+                'due_date' => now()->subMonths(6)->addMonths($number)->toDateString(),
+                'amount' => round($principal + $interest, 2),
+                'principal' => round($principal, 2),
+                'interest' => $interest,
+                'paid_principal' => $number <= 5 ? round($principal, 2) : 0,
+                'paid_interest' => $number <= 5 ? $interest : 0,
+                'paid_penalty' => 0,
+                'penalty_outstanding' => 0,
+                'status' => $number <= 5 ? 'Lunas' : 'Belum Lunas',
+                'paid_at' => $number <= 5 ? now()->subMonths(6)->addMonths($number)->toISOString() : null,
+            ];
+        })->all();
     }
 
     public function getCustomerLoanPayments(int $customerId, int $loanId): array
@@ -184,8 +226,14 @@ class StubCoreGateway implements CoreGateway
         return collect(range(1, 5))->map(fn (int $number): array => [
             'id' => $number,
             'installment_number' => $number,
-            'amount' => 1250000,
-            'paid_at' => now()->subMonths(6 - $number)->toDateString(),
+            'type' => 'payment',
+            'amount' => 1354166.66,
+            'principal_amount' => 1041666.66,
+            'interest_amount' => 312500.00,
+            'penalty_amount' => 0,
+            'advance_amount' => 0,
+            'interest_receivable_amount' => 0,
+            'paid_at' => now()->subMonths(6)->addMonths($number)->toDateString(),
             'reference' => 'PAY-'.str_pad((string) $number, 6, '0', STR_PAD_LEFT),
         ])->all();
     }

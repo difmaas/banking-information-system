@@ -13,11 +13,20 @@ class Loan extends Model
     protected $fillable = [
         'customer_id',
         'loan_product_id',
+        'disbursed_by',
         'amount',
         'tenor_months',
+        'purpose',
         'interest_rate',
         'status',
         'outstanding',
+        'accrued_interest',
+        'penalty_outstanding',
+        'advance_balance',
+        'days_past_due',
+        'collectibility',
+        'last_accrued_on',
+        'written_off_at',
         'applied_at',
         'approved_at',
         'disbursed_at',
@@ -27,6 +36,12 @@ class Loan extends Model
         'amount' => 'decimal:2',
         'interest_rate' => 'decimal:2',
         'outstanding' => 'decimal:2',
+        'accrued_interest' => 'decimal:2',
+        'penalty_outstanding' => 'decimal:2',
+        'advance_balance' => 'decimal:2',
+        'days_past_due' => 'integer',
+        'last_accrued_on' => 'date',
+        'written_off_at' => 'datetime',
         'applied_at' => 'datetime',
         'approved_at' => 'datetime',
         'disbursed_at' => 'datetime',
@@ -70,5 +85,30 @@ class Loan extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function penalties(): HasMany
+    {
+        return $this->hasMany(LoanPenalty::class);
+    }
+
+    public function restructures(): HasMany
+    {
+        return $this->hasMany(LoanRestructure::class);
+    }
+
+    public function writeOffs(): HasMany
+    {
+        return $this->hasMany(LoanWriteOff::class);
+    }
+
+    public function collaterals(): HasMany
+    {
+        return $this->hasMany(LoanCollateral::class);
+    }
+
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(LoanNotification::class);
     }
 }

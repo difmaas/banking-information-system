@@ -34,6 +34,15 @@ class LoansTable
                 TextColumn::make('outstanding')
                     ->numeric()
                     ->sortable(),
+                TextColumn::make('days_past_due')
+                    ->label('DPD')
+                    ->numeric()
+                    ->sortable(),
+                TextColumn::make('collectibility')
+                    ->badge(),
+                TextColumn::make('penalty_outstanding')
+                    ->label('Denda')
+                    ->numeric(),
                 TextColumn::make('applied_at')
                     ->dateTime()
                     ->sortable(),

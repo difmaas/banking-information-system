@@ -32,6 +32,7 @@ Route::prefix('v1')->group(function () {
             Route::put('/profile', [ProfileController::class, 'update']);
 
             Route::get('/documents', [DocumentController::class, 'index']);
+            Route::get('/documents/requirements', [DocumentController::class, 'requirements']);
             Route::post('/documents', [DocumentController::class, 'store']);
 
             Route::get('/credit-history', [CreditHistoryController::class, 'index']);

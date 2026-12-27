@@ -2,7 +2,7 @@
     <div class="flex flex-col gap-6">
         <x-auth-header
             :title="__('Masuk ke akun Anda')"
-            :description="__('Gunakan email dan kata sandi yang terdaftar.')"
+            :description="__('Gunakan email atau nomor HP dan kata sandi yang terdaftar.')"
         />
 
         <x-auth-session-status :status="session('status')" />
@@ -20,16 +20,16 @@
             @csrf
 
             <x-ui.field>
-                <x-ui.field-label for="email">{{ __('Email') }}</x-ui.field-label>
+                <x-ui.field-label for="email">{{ __('Email atau Nomor HP') }}</x-ui.field-label>
                 <x-ui.input
                     id="email"
                     name="email"
-                    type="email"
+                    type="text"
                     :value="old('email')"
                     required
                     autofocus
-                    autocomplete="email"
-                    placeholder="nama@email.com"
+                    autocomplete="username"
+                    placeholder="nama@email.com atau 08xxxxxxxxxx"
                 />
                 <x-ui.field-error :messages="$errors->get('email')" />
             </x-ui.field>
@@ -64,12 +64,10 @@
             </x-ui.button>
         </form>
 
-        <x-ui.alert tone="info">
-            <x-lucide-shield-check />
-            <x-ui.alert-description>
-                {{ __('Jangan bagikan kode OTP atau kata sandi kepada siapa pun, termasuk petugas kami.') }}
-            </x-ui.alert-description>
-        </x-ui.alert>
+        <div class="flex items-start gap-2.5 rounded-2xl border-[1.5px] border-foreground/15 bg-muted/60 p-3.5 text-xs font-medium leading-5 text-muted-foreground">
+            <x-lucide-shield-check class="mt-0.5 size-4 shrink-0 text-foreground" />
+            <p>{{ __('Jangan bagikan kode OTP atau kata sandi kepada siapa pun, termasuk petugas kami.') }}</p>
+        </div>
 
         <div class="text-center text-sm text-muted-foreground">
             {{ __('Belum punya akun?') }}

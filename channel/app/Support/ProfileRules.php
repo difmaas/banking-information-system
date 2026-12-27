@@ -17,6 +17,12 @@ class ProfileRules
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => self::emailRules($userId),
+            'phone' => ['required', 'string', 'max:20'],
+            'address' => ['required', 'string', 'max:500'],
+            'occupation' => ['required', 'string', 'max:255'],
+            'work_duration' => ['required', 'integer', 'min:0', 'max:80'],
+            'monthly_income' => ['required', 'numeric', 'min:0'],
+            'monthly_expense' => ['required', 'numeric', 'min:0'],
         ];
     }
 

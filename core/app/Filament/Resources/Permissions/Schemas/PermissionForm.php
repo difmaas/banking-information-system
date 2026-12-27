@@ -12,9 +12,13 @@ class PermissionForm
         return $schema
             ->components([
                 TextInput::make('name')
-                    ->required(),
+                    ->required()
+                    ->maxLength(255)
+                    ->unique(ignoreRecord: true),
                 TextInput::make('guard_name')
-                    ->required(),
+                    ->required()
+                    ->default('web')
+                    ->maxLength(255),
             ]);
     }
 }

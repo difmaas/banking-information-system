@@ -29,7 +29,7 @@ class LoanProductResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->can('lns.view') ?? false;
+        return auth()->user()?->can('lns.manage') ?? false;
     }
 
     public static function canCreate(): bool

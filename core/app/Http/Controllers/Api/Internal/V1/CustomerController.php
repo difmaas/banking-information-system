@@ -25,7 +25,9 @@ class CustomerController extends Controller
             'phone' => ['nullable', 'string', 'max:20'],
             'address' => ['nullable', 'string', 'max:500'],
             'occupation' => ['nullable', 'string', 'max:255'],
+            'work_duration' => ['nullable', 'integer', 'min:0', 'max:80'],
             'monthly_income' => ['nullable', 'numeric', 'min:0'],
+            'monthly_expense' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         try {
@@ -49,10 +51,18 @@ class CustomerController extends Controller
         $validated = $request->validate([
             'nik' => ['sometimes', 'string', 'max:30'],
             'name' => ['sometimes', 'string', 'max:255'],
+            'email' => [
+                'sometimes',
+                'email',
+                'max:255',
+                Rule::unique('customers', 'email')->ignore($customer, 'channel_user_id'),
+            ],
             'phone' => ['sometimes', 'nullable', 'string', 'max:20'],
             'address' => ['sometimes', 'nullable', 'string', 'max:500'],
             'occupation' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'work_duration' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:80'],
             'monthly_income' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'monthly_expense' => ['sometimes', 'nullable', 'numeric', 'min:0'],
         ]);
 
         try {

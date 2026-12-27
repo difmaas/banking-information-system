@@ -14,6 +14,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 
 class AnalyzeLoan extends Page implements HasTable
 {
@@ -43,8 +44,22 @@ class AnalyzeLoan extends Page implements HasTable
                 TextColumn::make('criteria')
                     ->label('4 Kriteria')
                     ->formatStateUsing(fn (Loan $record): string => $this->criteriaLabel($record)),
+                TextColumn::make('recommendation')
+                    ->label('Rekomendasi Sistem')
+                    ->getStateUsing(fn (Loan $record): string => $this->criteria($record)['recommendation'])
+                    ->badge()
+                    ->color(fn (string $state): string => $state === 'Layak' ? 'success' : 'danger'),
             ])
             ->recordActions([
+                Action::make('criteria')
+                    ->label('Lihat Kriteria')
+                    ->color('gray')
+                    ->modalHeading(fn (Loan $record): string => 'Kriteria Kelayakan #'.$record->id)
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Tutup')
+                    ->modalContent(fn (Loan $record): View => view('filament.partials.loan-criteria', [
+                        'criteria' => $this->criteria($record),
+                    ])),
                 Action::make('analyze')
                     ->label('Input Analisis')
                     ->form([
@@ -54,6 +69,7 @@ class AnalyzeLoan extends Page implements HasTable
                             ->rows(3),
                         Textarea::make('collateral')
                             ->label('Data Jaminan')
+                            ->required()
                             ->rows(3),
                     ])
                     ->action(function (Loan $record, array $data): void {
@@ -67,9 +83,17 @@ class AnalyzeLoan extends Page implements HasTable
             ]);
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private function criteria(Loan $record): array
+    {
+        return app(LnsService::class)->analysisCriteria($record->id);
+    }
+
     private function criteriaLabel(Loan $record): string
     {
-        $criteria = app(LnsService::class)->analysisCriteria($record->id);
+        $criteria = $this->criteria($record);
 
         $items = [
             'Kolektibilitas' => $criteria['collectibility_ok'],

@@ -14,6 +14,11 @@ class DocumentController extends Controller
         return $this->success($core->getCustomerDocuments($request->user()->id));
     }
 
+    public function requirements(CoreGateway $core): JsonResponse
+    {
+        return $this->success($core->requiredDocuments());
+    }
+
     public function store(StoreDocumentRequest $request, CoreGateway $core): JsonResponse
     {
         $file = $request->file('file');

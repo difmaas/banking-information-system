@@ -14,6 +14,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 
 class Approval extends Page implements HasTable
 {
@@ -43,9 +44,23 @@ class Approval extends Page implements HasTable
                 TextColumn::make('analyst')->label('Analis')->getStateUsing(
                     fn (Loan $record): string => $record->analyses()->latest('id')->first()?->analyst?->name ?? '-',
                 ),
+                TextColumn::make('recommendation')
+                    ->label('Rekomendasi Sistem')
+                    ->getStateUsing(fn (Loan $record): string => $record->analyses()->latest('id')->first()?->recommendation ?? '-')
+                    ->badge()
+                    ->color(fn (string $state): string => $state === 'Layak' ? 'success' : 'danger'),
                 TextColumn::make('status')->badge(),
             ])
             ->recordActions([
+                Action::make('analysis')
+                    ->label('Lihat Analisis')
+                    ->color('gray')
+                    ->modalHeading(fn (Loan $record): string => 'Analisis Kelayakan Pinjaman #'.$record->id)
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Tutup')
+                    ->modalContent(fn (Loan $record): View => view('filament.partials.loan-analysis', [
+                        'analysis' => $record->analyses()->with('analyst')->latest('id')->first(),
+                    ])),
                 Action::make('approve')
                     ->label('Putuskan')
                     ->visible(fn (Loan $record): bool => $record->analyses()->latest('id')->first()?->analyst_id !== auth()->id())

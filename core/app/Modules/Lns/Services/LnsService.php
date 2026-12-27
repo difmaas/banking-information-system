@@ -3,6 +3,7 @@
 namespace App\Modules\Lns\Services;
 
 use App\Models\SystemParameter;
+use App\Models\User;
 use App\Modules\Cis\Services\CisService;
 use App\Modules\Gls\Services\GlsService;
 use App\Modules\Lns\Models\Akad;
@@ -15,10 +16,35 @@ use App\Modules\Lns\Models\Payment;
 use App\Services\AuditLogger;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class LnsService
 {
+    private const STATUS_DIAJUKAN = 'Diajukan';
+
+    private const STATUS_VERIFIKASI = 'Verifikasi';
+
+    private const STATUS_ANALISIS = 'Analisis';
+
+    private const STATUS_DISETUJUI = 'Disetujui';
+
+    private const STATUS_DITOLAK = 'Ditolak';
+
+    private const STATUS_AKTIF = 'Aktif';
+
+    private const STATUS_LUNAS = 'Lunas';
+
+    private const STATUS_DIHAPUSKAN = 'Dihapuskan';
+
+    private const STATUS_BELUM_LUNAS = 'Belum Lunas';
+
+    private const DECISION_DITERUSKAN = 'Diteruskan';
+
+    private const DECISION_TOLAK = 'Tolak';
+
+    private const DECISION_SETUJU = 'Setuju';
+
     public function __construct(
         private readonly CisService $cis,
         private readonly GlsService $gls,
@@ -72,6 +98,9 @@ class LnsService
     }
 
     /**
+     * Accumulates the rounded installment in integer cents so the reported
+     * total matches the exact amount collected across all installments.
+     *
      * @return array<string, mixed>
      */
     public function simulateInstallment(int $productId, float $amount, int $tenorMonths): array
@@ -87,7 +116,7 @@ class LnsService
         }
 
         $monthly = $this->monthlyInstallment($amount, $tenorMonths, (float) $product->interest_rate);
-        $total = round($monthly * $tenorMonths, 2);
+        $total = round((int) round($monthly * 100) * $tenorMonths / 100, 2);
 
         return [
             'product_id' => $product->id,
@@ -139,11 +168,19 @@ class LnsService
             'loan_product_id' => $product->id,
             'amount' => $amount,
             'tenor_months' => $tenor,
+            'purpose' => $data['purpose'] ?? null,
             'interest_rate' => $product->interest_rate,
-            'status' => 'Diajukan',
+            'status' => self::STATUS_DIAJUKAN,
             'outstanding' => 0,
             'applied_at' => now(),
         ]));
+
+        $this->audit->log('loan.created', Loan::class, $loan->id, [
+            'product_id' => $product->id,
+            'amount' => $loan->amount,
+            'tenor_months' => $loan->tenor_months,
+            'purpose' => $loan->purpose,
+        ]);
 
         return $this->loanArray($loan->load('product'));
     }
@@ -167,7 +204,13 @@ class LnsService
      */
     public function loan(int $channelUserId, int $loanId): array
     {
-        return $this->loanArray($this->loanForCustomer($channelUserId, $loanId)->load('product'));
+        $loan = $this->loanForCustomer($channelUserId, $loanId)
+            ->load(['product', 'verifications', 'analyses', 'approvals', 'akad']);
+
+        return array_merge($this->loanArray($loan), [
+            'timeline' => $this->timeline($loan),
+            'rejection_reason' => $this->rejectionReason($loan),
+        ]);
     }
 
     /**
@@ -186,6 +229,12 @@ class LnsService
                 'amount' => $installment->amount,
                 'principal' => $installment->principal,
                 'interest' => $installment->interest,
+                'paid_principal' => $installment->paid_principal,
+                'paid_interest' => $installment->paid_interest,
+                'paid_penalty' => $installment->paid_penalty,
+                'penalty_outstanding' => $installment->penalty_outstanding,
+                'remaining_amount' => $installment->remainingAmount(),
+                'total_outstanding' => $installment->totalOutstanding(),
                 'status' => $installment->status,
                 'paid_at' => $installment->paid_at?->toISOString(),
             ])
@@ -200,13 +249,19 @@ class LnsService
         $loan = $this->loanForCustomer($channelUserId, $loanId);
 
         return $loan->payments()
-            ->with('installment')
+            ->with(['installment', 'reversal'])
             ->orderByDesc('paid_at')
             ->get()
             ->map(fn (Payment $payment): array => [
                 'id' => $payment->id,
                 'installment_number' => $payment->installment?->number,
                 'amount' => $payment->amount,
+                'principal_amount' => $payment->principal_amount,
+                'interest_amount' => $payment->interest_amount,
+                'penalty_amount' => $payment->penalty_amount,
+                'advance_amount' => $payment->advance_amount,
+                'type' => $payment->type,
+                'reversed' => $payment->reversal !== null,
                 'paid_at' => $payment->paid_at->toISOString(),
                 'reference' => $payment->reference,
             ])
@@ -215,19 +270,35 @@ class LnsService
 
     public function verify(int $loanId, int $officerId, string $decision, ?string $reason): void
     {
-        $loan = Loan::query()->findOrFail($loanId);
+        $this->assertActorCan($officerId, 'lns.verify');
 
-        DB::transaction(function () use ($loan, $officerId, $decision, $reason): void {
+        if (! in_array($decision, [self::DECISION_DITERUSKAN, self::DECISION_TOLAK], true)) {
+            throw new RuntimeException('Keputusan verifikasi tidak valid.');
+        }
+
+        if ($decision === self::DECISION_TOLAK && ! filled($reason)) {
+            throw new RuntimeException('Alasan wajib diisi apabila pengajuan ditolak.');
+        }
+
+        DB::transaction(function () use ($loanId, $officerId, $decision, $reason): void {
+            $loan = Loan::query()->whereKey($loanId)->lockForUpdate()->firstOrFail();
+
+            if ($loan->status !== self::STATUS_DIAJUKAN) {
+                throw new RuntimeException('Verifikasi hanya dapat dilakukan untuk pengajuan yang diajukan.');
+            }
+
             $loan->verifications()->create([
                 'officer_id' => $officerId,
                 'decision' => $decision,
                 'reason' => $reason,
             ]);
 
-            $loan->update(['status' => $decision === 'Diteruskan' ? 'Verifikasi' : 'Ditolak']);
+            $loan->update([
+                'status' => $decision === self::DECISION_DITERUSKAN ? self::STATUS_VERIFIKASI : self::STATUS_DITOLAK,
+            ]);
         });
 
-        $this->audit->log('loan.verified', Loan::class, $loan->id, [
+        $this->audit->log('loan.verified', Loan::class, $loanId, [
             'decision' => $decision,
             'reason' => $reason,
         ], $officerId);
@@ -249,14 +320,27 @@ class LnsService
         );
         $maxRatio = (float) SystemParameter::value('installment_income_ratio_max', 0.3);
         $income = (float) ($customer->monthly_income ?? 0);
+        $collectibilityAllowed = array_map('trim', explode(',', (string) SystemParameter::value('collectibility_allowed', 'Lancar')));
+        $employmentAllowed = array_map(
+            fn (string $occupation): string => Str::lower(trim($occupation)),
+            explode(',', (string) SystemParameter::value('employment_allowed', 'Karyawan Swasta,Wiraswasta,PNS,Profesional,Pedagang,Buruh,TNI/Polri')),
+        );
+        $creditHistoryAllowed = array_map('trim', explode(',', (string) SystemParameter::value('credit_history_allowed', 'Lunas')));
+
+        $criteria = [
+            'collectibility_ok' => in_array((string) $customer->collectibility, $collectibilityAllowed, true),
+            'employment_ok' => filled($customer->occupation)
+                && in_array(Str::lower(trim((string) $customer->occupation)), $employmentAllowed, true),
+            'income_ok' => $income > 0 && $monthly <= $income * $maxRatio,
+            'credit_history_ok' => $customer->creditHistories->isNotEmpty()
+                && $customer->creditHistories->every(fn ($history): bool => in_array((string) $history->status, $creditHistoryAllowed, true)),
+        ];
 
         return [
             'loan' => $loan,
             'monthly_installment' => $monthly,
-            'collectibility_ok' => $customer->collectibility === 'Lancar',
-            'employment_ok' => filled($customer->occupation),
-            'income_ok' => $income > 0 && $monthly <= $income * $maxRatio,
-            'credit_history_ok' => $customer->creditHistories->every(fn ($history): bool => $history->status === 'Lunas'),
+            ...$criteria,
+            'recommendation' => collect($criteria)->every(fn (bool $ok): bool => $ok) ? 'Layak' : 'Tidak Layak',
         ];
     }
 
@@ -266,6 +350,12 @@ class LnsService
      */
     public function analyze(int $loanId, int $analystId, array $survey): array
     {
+        $this->assertActorCan($analystId, 'lns.analyze');
+
+        if (! filled($survey['survey_result'] ?? null)) {
+            throw new RuntimeException('Survei wajib diisi sebelum mengirim rekomendasi.');
+        }
+
         $criteria = $this->analysisCriteria($loanId);
         $loan = $criteria['loan'];
         $monthly = $criteria['monthly_installment'];
@@ -273,12 +363,15 @@ class LnsService
         $employmentOk = $criteria['employment_ok'];
         $incomeOk = $criteria['income_ok'];
         $creditHistoryOk = $criteria['credit_history_ok'];
-        $surveyFilled = filled($survey['survey_result'] ?? null);
-        $recommendation = $collectibilityOk && $employmentOk && $incomeOk && $creditHistoryOk && $surveyFilled
-            ? 'Layak'
-            : 'Tidak Layak';
+        $recommendation = $criteria['recommendation'];
 
-        $analysis = DB::transaction(function () use ($loan, $analystId, $survey, $collectibilityOk, $employmentOk, $incomeOk, $creditHistoryOk, $recommendation): LoanAnalysis {
+        $analysis = DB::transaction(function () use ($loanId, $analystId, $survey, $collectibilityOk, $employmentOk, $incomeOk, $creditHistoryOk, $recommendation): LoanAnalysis {
+            $loan = Loan::query()->whereKey($loanId)->lockForUpdate()->firstOrFail();
+
+            if ($loan->status !== self::STATUS_VERIFIKASI) {
+                throw new RuntimeException('Analisis hanya dapat dilakukan untuk pengajuan yang terverifikasi.');
+            }
+
             $analysis = $loan->analyses()->create([
                 'analyst_id' => $analystId,
                 'collectibility_ok' => $collectibilityOk,
@@ -290,7 +383,7 @@ class LnsService
                 'recommendation' => $recommendation,
             ]);
 
-            $loan->update(['status' => 'Analisis']);
+            $loan->update(['status' => self::STATUS_ANALISIS]);
 
             return $analysis;
         });
@@ -315,7 +408,7 @@ class LnsService
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{level: int, required: int, members: int}
      */
     public function approvalLevel(float $amount): array
     {
@@ -323,14 +416,14 @@ class LnsService
         $limit2 = (float) SystemParameter::value('approval_level_2_limit', 50000000);
 
         if ($amount <= $limit1) {
-            return ['level' => 1, 'required' => (int) SystemParameter::value('approval_level_1_approvals', 1), 'members' => 1];
+            return $this->approvalRequirements(1);
         }
 
         if ($amount <= $limit2) {
-            return ['level' => 2, 'required' => (int) SystemParameter::value('approval_level_2_approvals', 2), 'members' => 2];
+            return $this->approvalRequirements(2);
         }
 
-        return ['level' => 3, 'required' => (int) SystemParameter::value('approval_level_3_approvals', 2), 'members' => (int) SystemParameter::value('approval_level_3_members', 3)];
+        return $this->approvalRequirements(3);
     }
 
     /**
@@ -338,42 +431,66 @@ class LnsService
      */
     public function approve(int $loanId, int $approverId, string $decision): array
     {
-        $loan = Loan::query()->findOrFail($loanId);
-        $analysis = $loan->analyses()->latest('id')->first();
+        $this->assertActorCan($approverId, 'lns.approve');
 
-        if ($analysis?->analyst_id === $approverId) {
+        if (! in_array($decision, [self::DECISION_SETUJU, self::DECISION_TOLAK], true)) {
+            throw new RuntimeException('Keputusan persetujuan tidak valid.');
+        }
+
+        $loan = Loan::query()->findOrFail($loanId);
+
+        if ($loan->analyses()->where('analyst_id', $approverId)->exists()) {
             throw new RuntimeException('Analis tidak boleh menjadi pemutus pengajuan yang dianalisisnya sendiri.');
         }
 
-        $level = $this->approvalLevel((float) $loan->amount);
+        $firstApproval = $loan->approvals()->oldest('id')->first();
+        $level = $firstApproval === null
+            ? $this->approvalLevel((float) $loan->amount)
+            : $this->approvalRequirements((int) $firstApproval->level);
 
-        if ($loan->approvals()->where('approver_id', $approverId)->exists()) {
-            throw new RuntimeException('Pemutus sudah memberikan keputusan untuk pengajuan ini.');
-        }
+        $approval = DB::transaction(function () use ($loanId, $approverId, $decision, $level): LoanApproval {
+            $loan = Loan::query()->whereKey($loanId)->lockForUpdate()->firstOrFail();
 
-        $approval = DB::transaction(function () use ($loan, $approverId, $decision, $level): LoanApproval {
+            if ($loan->status !== self::STATUS_ANALISIS) {
+                throw new RuntimeException('Persetujuan hanya dapat dilakukan untuk pengajuan dalam tahap analisis.');
+            }
+
+            if ($loan->approvals()->count() >= $level['members']) {
+                throw new RuntimeException('Jumlah pemutus untuk tingkat ini sudah mencukupi.');
+            }
+
+            if ($loan->approvals()->where('approver_id', $approverId)->exists()) {
+                throw new RuntimeException('Pemutus sudah memberikan keputusan untuk pengajuan ini.');
+            }
+
             $approval = $loan->approvals()->create([
                 'approver_id' => $approverId,
                 'level' => $level['level'],
                 'decision' => $decision,
             ]);
 
-            $approved = $loan->approvals()->where('decision', 'Setuju')->count();
-            $rejected = $loan->approvals()->where('decision', 'Tolak')->count();
+            $approved = $loan->approvals()
+                ->where('level', $level['level'])
+                ->where('decision', self::DECISION_SETUJU)
+                ->count();
+            $rejected = $loan->approvals()
+                ->where('level', $level['level'])
+                ->where('decision', self::DECISION_TOLAK)
+                ->count();
 
             if ($approved >= $level['required']) {
                 $loan->update([
-                    'status' => 'Disetujui',
+                    'status' => self::STATUS_DISETUJUI,
                     'approved_at' => now(),
                 ]);
             } elseif ($rejected > $level['members'] - $level['required']) {
-                $loan->update(['status' => 'Ditolak']);
+                $loan->update(['status' => self::STATUS_DITOLAK]);
             }
 
             return $approval;
         });
 
-        $this->audit->log('loan.approved', Loan::class, $loan->id, [
+        $this->audit->log('loan.approved', Loan::class, $loanId, [
             'decision' => $decision,
             'level' => $approval->level,
             'status' => $loan->fresh()->status,
@@ -388,21 +505,20 @@ class LnsService
     }
 
     /**
-     * @return array<string, mixed>
-     */
-    /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    public function recordAkad(int $loanId, array $data): array
+    public function recordAkad(int $loanId, array $data, int $tellerId): array
     {
-        $loan = Loan::query()->findOrFail($loanId);
+        $this->assertActorCan($tellerId, 'lns.disburse');
 
-        if ($loan->status !== 'Disetujui') {
-            throw new RuntimeException('Akad hanya dapat dicatat untuk pengajuan yang disetujui.');
-        }
+        $akad = DB::transaction(function () use ($loanId, $data): Akad {
+            $loan = Loan::query()->whereKey($loanId)->lockForUpdate()->firstOrFail();
 
-        $akad = DB::transaction(function () use ($loan, $data): Akad {
+            if ($loan->status !== self::STATUS_DISETUJUI) {
+                throw new RuntimeException('Akad hanya dapat dicatat untuk pengajuan yang disetujui.');
+            }
+
             return $loan->akad()->updateOrCreate(
                 ['loan_id' => $loan->id],
                 [
@@ -414,36 +530,47 @@ class LnsService
             );
         });
 
-        $this->audit->log('loan.akad_recorded', Loan::class, $loan->id, [
+        $this->audit->log('loan.akad_recorded', Loan::class, $loanId, [
             'akad_id' => $akad->id,
             'signer_name' => $akad->signer_name,
             'signed_at' => $akad->signed_at->toISOString(),
-        ]);
+        ], $tellerId);
 
         return [
             'id' => $akad->id,
-            'loan_id' => $loan->id,
+            'loan_id' => $loanId,
             'signer_name' => $akad->signer_name,
             'signed_at' => $akad->signed_at->toISOString(),
         ];
     }
 
-    public function disburse(int $loanId): array
+    /**
+     * @return array<string, mixed>
+     */
+    public function disburse(int $loanId, int $tellerId): array
     {
-        $loan = Loan::query()->with(['product', 'akad'])->findOrFail($loanId);
+        $this->assertActorCan($tellerId, 'lns.disburse');
 
-        if ($loan->status !== 'Disetujui') {
-            throw new RuntimeException('Only approved loans can be disbursed.');
-        }
+        DB::transaction(function () use ($loanId): void {
+            $loan = Loan::query()->whereKey($loanId)->with(['product', 'akad'])->lockForUpdate()->firstOrFail();
 
-        if ($loan->akad === null) {
-            throw new RuntimeException('Akad belum dicatat. Catat akad terlebih dahulu sebelum pencairan.');
-        }
+            if ($loan->status !== self::STATUS_DISETUJUI) {
+                throw new RuntimeException('Only approved loans can be disbursed.');
+            }
 
-        DB::transaction(function () use ($loan): void {
+            if ($loan->akad === null) {
+                throw new RuntimeException('Akad belum dicatat. Catat akad terlebih dahulu sebelum pencairan.');
+            }
+
             $loan->update([
-                'status' => 'Aktif',
+                'status' => self::STATUS_AKTIF,
                 'outstanding' => $loan->amount,
+                'accrued_interest' => 0,
+                'penalty_outstanding' => 0,
+                'advance_balance' => 0,
+                'days_past_due' => 0,
+                'collectibility' => 'Lancar',
+                'last_accrued_on' => now()->toDateString(),
                 'disbursed_at' => now(),
             ]);
 
@@ -451,80 +578,865 @@ class LnsService
             $this->gls->recordDisbursement($loan);
         });
 
-        $this->audit->log('loan.disbursed', Loan::class, $loan->id, [
-            'amount' => $loan->amount,
-        ]);
+        $loan = Loan::query()->findOrFail($loanId);
 
-        return $this->loanArray($loan->fresh()->load('product'));
+        $this->audit->log('loan.disbursed', Loan::class, $loanId, [
+            'amount' => $loan->amount,
+        ], $tellerId);
+
+        return $this->loanArray($loan->load('product'));
     }
 
     /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    public function recordPayment(int $loanId, array $data): array
+    public function recordPayment(int $loanId, array $data, int $tellerId): array
     {
-        $loan = Loan::query()->with('product')->findOrFail($loanId);
+        $this->assertActorCan($tellerId, 'lns.payment');
 
-        if ($loan->status !== 'Aktif') {
-            throw new RuntimeException('Only active loans can receive payments.');
-        }
+        $result = DB::transaction(function () use ($loanId, $data): array {
+            $loan = Loan::query()->whereKey($loanId)->with('product')->lockForUpdate()->firstOrFail();
 
-        $installment = isset($data['installment_id'])
-            ? $loan->installments()->findOrFail((int) $data['installment_id'])
-            : $loan->installments()->where('status', 'Belum Lunas')->orderBy('number')->firstOrFail();
+            if ($loan->status !== self::STATUS_AKTIF) {
+                throw new RuntimeException('Only active loans can receive payments.');
+            }
 
-        if ($installment->status === 'Lunas') {
-            throw new RuntimeException('Angsuran sudah lunas.');
-        }
+            $amount = round((float) ($data['amount'] ?? 0), 2);
 
-        $amount = (float) ($data['amount'] ?? $installment->amount);
+            if ($amount <= 0) {
+                throw new RuntimeException('Nominal pembayaran harus lebih dari nol.');
+            }
 
-        if ($amount < (float) $installment->amount) {
-            throw new RuntimeException('Nominal pembayaran kurang dari tagihan angsuran.');
-        }
+            $reference = (string) ($data['reference'] ?? 'PAY-'.strtoupper(Str::random(10)));
 
-        $payment = DB::transaction(function () use ($loan, $installment, $amount, $data): Payment {
-            $reference = $data['reference'] ?? 'PAY-'.strtoupper(str()->random(10));
+            if (Payment::query()->where('reference', $reference)->exists()) {
+                throw new RuntimeException('Referensi pembayaran sudah digunakan.');
+            }
+
+            $targetInstallmentId = isset($data['installment_id']) ? (int) $data['installment_id'] : null;
+            $allInstallments = $loan->installments()->orderBy('number')->get();
+
+            if ($targetInstallmentId !== null) {
+                $target = $allInstallments->firstWhere('id', $targetInstallmentId);
+
+                if ($target === null) {
+                    throw new RuntimeException('Angsuran tidak ditemukan pada pinjaman ini.');
+                }
+
+                if (in_array($target->status, [self::STATUS_LUNAS, 'Dibatalkan', self::STATUS_DIHAPUSKAN], true)) {
+                    throw new RuntimeException('Angsuran sudah lunas atau tidak aktif.');
+                }
+
+                $queue = $allInstallments
+                    ->filter(fn (Installment $installment): bool => $installment->number >= $target->number
+                        && in_array($installment->status, [self::STATUS_BELUM_LUNAS, 'Sebagian'], true))
+                    ->values();
+            } else {
+                $queue = $allInstallments
+                    ->filter(fn (Installment $installment): bool => in_array($installment->status, [self::STATUS_BELUM_LUNAS, 'Sebagian'], true))
+                    ->values();
+            }
+
+            $cash = $amount;
+            $allocations = [];
+            $principalTotal = 0.0;
+            $interestTotal = 0.0;
+            $penaltyTotal = 0.0;
+            $advanceTotal = 0.0;
+            $interestReceivableTotal = 0.0;
+            $remainingAccrued = round((float) $loan->accrued_interest, 2);
+            $penaltyOutstanding = round((float) $loan->penalty_outstanding, 2);
+            $outstanding = round((float) $loan->outstanding, 2);
+            $advanceBalance = round((float) $loan->advance_balance, 2);
+            $firstInstallmentId = null;
+
+            foreach ($queue as $installment) {
+                if ($cash <= 0.001) {
+                    break;
+                }
+
+                foreach ($installment->penalties()->where('status', 'Outstanding')->orderBy('date')->orderBy('id')->get() as $penalty) {
+                    if ($cash <= 0.001) {
+                        break;
+                    }
+
+                    $outstandingPenalty = $penalty->outstandingAmount();
+
+                    if ($outstandingPenalty <= 0.001) {
+                        continue;
+                    }
+
+                    $pay = round(min($cash, $outstandingPenalty), 2);
+                    $cash = round($cash - $pay, 2);
+                    $newPaid = round((float) $penalty->paid_amount + $pay, 2);
+                    $fullyPaid = $newPaid >= (float) $penalty->amount - 0.001;
+
+                    $penalty->update([
+                        'paid_amount' => $newPaid,
+                        'status' => $fullyPaid ? 'Paid' : 'Outstanding',
+                        'paid_at' => $fullyPaid ? now() : null,
+                    ]);
+
+                    $installment->paid_penalty = round((float) $installment->paid_penalty + $pay, 2);
+                    $installment->penalty_outstanding = round(max(0, (float) $installment->penalty_outstanding - $pay), 2);
+                    $penaltyOutstanding = round(max(0, $penaltyOutstanding - $pay), 2);
+                    $penaltyTotal = round($penaltyTotal + $pay, 2);
+                    $allocations[] = [
+                        'installment_id' => $installment->id,
+                        'loan_penalty_id' => $penalty->id,
+                        'component' => 'penalty',
+                        'amount' => $pay,
+                    ];
+                    $firstInstallmentId ??= $installment->id;
+                }
+
+                if ($cash > 0.001) {
+                    $remainingInterest = $installment->remainingInterest();
+
+                    if ($remainingInterest > 0.001) {
+                        $pay = round(min($cash, $remainingInterest), 2);
+                        $cash = round($cash - $pay, 2);
+                        $installment->paid_interest = round((float) $installment->paid_interest + $pay, 2);
+                        $fromReceivable = round(min($remainingAccrued, $pay), 2);
+                        $remainingAccrued = round($remainingAccrued - $fromReceivable, 2);
+                        $interestReceivableTotal = round($interestReceivableTotal + $fromReceivable, 2);
+                        $interestTotal = round($interestTotal + $pay, 2);
+                        $allocations[] = [
+                            'installment_id' => $installment->id,
+                            'loan_penalty_id' => null,
+                            'component' => 'interest',
+                            'amount' => $pay,
+                        ];
+                        $firstInstallmentId ??= $installment->id;
+                    }
+                }
+
+                if ($cash > 0.001) {
+                    $remainingPrincipal = $installment->remainingPrincipal();
+
+                    if ($remainingPrincipal > 0.001) {
+                        $pay = round(min($cash, $remainingPrincipal), 2);
+                        $cash = round($cash - $pay, 2);
+                        $installment->paid_principal = round((float) $installment->paid_principal + $pay, 2);
+                        $outstanding = round(max(0, $outstanding - $pay), 2);
+                        $principalTotal = round($principalTotal + $pay, 2);
+                        $allocations[] = [
+                            'installment_id' => $installment->id,
+                            'loan_penalty_id' => null,
+                            'component' => 'principal',
+                            'amount' => $pay,
+                        ];
+                        $firstInstallmentId ??= $installment->id;
+                    }
+                }
+
+                $paidAny = (float) $installment->paid_principal > 0.001
+                    || (float) $installment->paid_interest > 0.001
+                    || (float) $installment->paid_penalty > 0.001;
+                $installment->status = $installment->isFullyPaid()
+                    ? self::STATUS_LUNAS
+                    : ($paidAny ? 'Sebagian' : self::STATUS_BELUM_LUNAS);
+                $installment->paid_at = $installment->status === self::STATUS_LUNAS
+                    ? ($installment->paid_at ?? now())
+                    : null;
+                $installment->save();
+            }
+
+            if ($cash > 0.001) {
+                $advanceTotal = round($cash, 2);
+                $cash = 0.0;
+                $allocations[] = [
+                    'installment_id' => null,
+                    'loan_penalty_id' => null,
+                    'component' => 'advance',
+                    'amount' => $advanceTotal,
+                ];
+            }
+
+            $advanceBalance = round($advanceBalance + $advanceTotal, 2);
 
             $payment = $loan->payments()->create([
-                'installment_id' => $installment->id,
+                'installment_id' => $firstInstallmentId,
                 'amount' => $amount,
+                'principal_amount' => $principalTotal,
+                'interest_amount' => $interestTotal,
+                'penalty_amount' => $penaltyTotal,
+                'advance_amount' => $advanceTotal,
+                'interest_receivable_amount' => $interestReceivableTotal,
+                'type' => 'payment',
                 'paid_at' => now(),
                 'reference' => $reference,
             ]);
 
-            $installment->update([
-                'status' => 'Lunas',
+            foreach ($allocations as $allocation) {
+                $payment->allocations()->create($allocation);
+            }
+
+            $loan->outstanding = $outstanding;
+            $loan->accrued_interest = round(max(0, $remainingAccrued), 2);
+            $loan->penalty_outstanding = $penaltyOutstanding;
+            $loan->advance_balance = $advanceBalance;
+
+            $hasUnpaid = $loan->installments()
+                ->whereIn('status', [self::STATUS_BELUM_LUNAS, 'Sebagian'])
+                ->exists();
+            $loan->status = $outstanding <= 0.001 && ! $hasUnpaid
+                ? self::STATUS_LUNAS
+                : self::STATUS_AKTIF;
+            $loan->save();
+
+            $this->gls->recordPayment($loan, $payment);
+
+            return [
+                'payment' => $payment,
+                'installment' => $firstInstallmentId === null ? null : Installment::query()->find($firstInstallmentId),
+                'status' => $loan->status,
+            ];
+        });
+
+        $payment = $result['payment'];
+        $installment = $result['installment'];
+
+        $this->audit->log('loan.payment_recorded', Loan::class, $loanId, [
+            'payment_id' => $payment->id,
+            'installment_id' => $installment?->id,
+            'amount' => $payment->amount,
+            'principal_amount' => $payment->principal_amount,
+            'interest_amount' => $payment->interest_amount,
+            'penalty_amount' => $payment->penalty_amount,
+            'advance_amount' => $payment->advance_amount,
+            'reference' => $payment->reference,
+        ], $tellerId);
+
+        return [
+            'id' => $payment->id,
+            'installment_number' => $installment?->number,
+            'amount' => $payment->amount,
+            'principal_amount' => $payment->principal_amount,
+            'interest_amount' => $payment->interest_amount,
+            'penalty_amount' => $payment->penalty_amount,
+            'advance_amount' => $payment->advance_amount,
+            'paid_at' => $payment->paid_at->toISOString(),
+            'reference' => $payment->reference,
+            'status' => $result['status'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function payoffQuote(int $loanId): array
+    {
+        $loan = Loan::query()->with('product')->findOrFail($loanId);
+
+        if ($loan->status !== self::STATUS_AKTIF) {
+            throw new RuntimeException('Pelunasan hanya dapat dilakukan untuk pinjaman aktif.');
+        }
+
+        $principal = round((float) $loan->outstanding, 2);
+        $accruedInterest = round((float) $loan->accrued_interest, 2);
+        $penalty = round((float) $loan->penalty_outstanding, 2);
+
+        return [
+            'loan_id' => $loan->id,
+            'as_of' => now()->toDateString(),
+            'principal' => $principal,
+            'accrued_interest' => $accruedInterest,
+            'penalty' => $penalty,
+            'total' => round($principal + $accruedInterest + $penalty, 2),
+            'advance_balance' => round((float) $loan->advance_balance, 2),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function payoff(int $loanId, array $data, int $tellerId): array
+    {
+        $this->assertActorCan($tellerId, 'lns.payment');
+
+        $result = DB::transaction(function () use ($loanId, $data): array {
+            $loan = Loan::query()->whereKey($loanId)->with('product')->lockForUpdate()->firstOrFail();
+
+            if ($loan->status !== self::STATUS_AKTIF) {
+                throw new RuntimeException('Pelunasan hanya dapat dilakukan untuk pinjaman aktif.');
+            }
+
+            $principalDue = round((float) $loan->outstanding, 2);
+            $accrued = round((float) $loan->accrued_interest, 2);
+            $penaltyDue = round((float) $loan->penalty_outstanding, 2);
+            $total = round($principalDue + $accrued + $penaltyDue, 2);
+
+            if ($total <= 0.001) {
+                throw new RuntimeException('Tidak ada kewajiban yang perlu dilunasi.');
+            }
+
+            $amount = round((float) ($data['amount'] ?? $total), 2);
+
+            if ($amount + 0.01 < $total) {
+                throw new RuntimeException('Nominal pelunasan kurang dari kewajiban pelunasan.');
+            }
+
+            $reference = (string) ($data['reference'] ?? 'PAYOFF-'.strtoupper(Str::random(10)));
+
+            if (Payment::query()->where('reference', $reference)->exists()) {
+                throw new RuntimeException('Referensi pembayaran sudah digunakan.');
+            }
+
+            $installments = $loan->installments()
+                ->whereIn('status', [self::STATUS_BELUM_LUNAS, 'Sebagian'])
+                ->orderBy('number')
+                ->get();
+
+            $allocations = [];
+            $penaltyAllocated = 0.0;
+            $interestAllocated = 0.0;
+            $principalAllocated = 0.0;
+            $firstInstallmentId = null;
+
+            foreach ($installments as $installment) {
+                foreach ($installment->penalties()->where('status', 'Outstanding')->orderBy('date')->orderBy('id')->get() as $penalty) {
+                    $outstandingPenalty = $penalty->outstandingAmount();
+
+                    if ($outstandingPenalty <= 0.001) {
+                        continue;
+                    }
+
+                    $penalty->update([
+                        'paid_amount' => $penalty->amount,
+                        'status' => 'Paid',
+                        'paid_at' => now(),
+                    ]);
+
+                    $installment->paid_penalty = round((float) $installment->paid_penalty + $outstandingPenalty, 2);
+                    $installment->penalty_outstanding = round(max(0, (float) $installment->penalty_outstanding - $outstandingPenalty), 2);
+                    $penaltyAllocated = round($penaltyAllocated + $outstandingPenalty, 2);
+                    $allocations[] = [
+                        'installment_id' => $installment->id,
+                        'loan_penalty_id' => $penalty->id,
+                        'component' => 'penalty',
+                        'amount' => $outstandingPenalty,
+                    ];
+                    $firstInstallmentId ??= $installment->id;
+                }
+            }
+
+            $penaltyDifference = round($penaltyDue - $penaltyAllocated, 2);
+
+            if ($penaltyDifference > 0.001) {
+                $allocations[] = [
+                    'installment_id' => null,
+                    'loan_penalty_id' => null,
+                    'component' => 'penalty',
+                    'amount' => $penaltyDifference,
+                ];
+                $penaltyAllocated = round($penaltyAllocated + $penaltyDifference, 2);
+            }
+
+            $remainingInterest = $accrued;
+
+            foreach ($installments as $installment) {
+                if ($remainingInterest <= 0.001) {
+                    break;
+                }
+
+                $billInterest = $installment->remainingInterest();
+
+                if ($billInterest <= 0.001) {
+                    continue;
+                }
+
+                $pay = round(min($remainingInterest, $billInterest), 2);
+                $installment->paid_interest = round((float) $installment->paid_interest + $pay, 2);
+                $allocations[] = [
+                    'installment_id' => $installment->id,
+                    'loan_penalty_id' => null,
+                    'component' => 'interest',
+                    'amount' => $pay,
+                ];
+                $firstInstallmentId ??= $installment->id;
+                $interestAllocated = round($interestAllocated + $pay, 2);
+                $remainingInterest = round($remainingInterest - $pay, 2);
+            }
+
+            if ($remainingInterest > 0.001) {
+                $allocations[] = [
+                    'installment_id' => null,
+                    'loan_penalty_id' => null,
+                    'component' => 'interest',
+                    'amount' => $remainingInterest,
+                ];
+                $interestAllocated = round($interestAllocated + $remainingInterest, 2);
+            }
+
+            foreach ($installments as $installment) {
+                $remainingPrincipal = $installment->remainingPrincipal();
+
+                if ($remainingPrincipal <= 0.001) {
+                    continue;
+                }
+
+                $installment->paid_principal = (float) $installment->principal;
+                $allocations[] = [
+                    'installment_id' => $installment->id,
+                    'loan_penalty_id' => null,
+                    'component' => 'principal',
+                    'amount' => $remainingPrincipal,
+                ];
+                $firstInstallmentId ??= $installment->id;
+                $principalAllocated = round($principalAllocated + $remainingPrincipal, 2);
+            }
+
+            $principalDifference = round($principalDue - $principalAllocated, 2);
+
+            if ($principalDifference > 0.001) {
+                $allocations[] = [
+                    'installment_id' => null,
+                    'loan_penalty_id' => null,
+                    'component' => 'principal',
+                    'amount' => $principalDifference,
+                ];
+                $principalAllocated = round($principalAllocated + $principalDifference, 2);
+            }
+
+            foreach ($installments as $installment) {
+                $installment->status = self::STATUS_LUNAS;
+                $installment->paid_at = now();
+                $installment->save();
+            }
+
+            $excess = round(max(0, $amount - $total), 2);
+
+            $payment = $loan->payments()->create([
+                'installment_id' => $firstInstallmentId,
+                'amount' => $amount,
+                'principal_amount' => $principalAllocated,
+                'interest_amount' => $interestAllocated,
+                'penalty_amount' => $penaltyAllocated,
+                'advance_amount' => $excess,
+                'interest_receivable_amount' => $interestAllocated,
+                'type' => 'payoff',
                 'paid_at' => now(),
+                'reference' => $reference,
             ]);
 
-            $principal = max(0, $amount - (float) $installment->interest);
-            $outstanding = max(0, (float) $loan->outstanding - $principal);
+            foreach ($allocations as $allocation) {
+                $payment->allocations()->create($allocation);
+            }
+
+            if ($excess > 0.001) {
+                $payment->allocations()->create([
+                    'installment_id' => null,
+                    'loan_penalty_id' => null,
+                    'component' => 'advance',
+                    'amount' => $excess,
+                ]);
+            }
+
             $loan->update([
-                'outstanding' => $outstanding,
-                'status' => $outstanding <= 0 ? 'Lunas' : 'Aktif',
+                'status' => self::STATUS_LUNAS,
+                'outstanding' => 0,
+                'accrued_interest' => 0,
+                'penalty_outstanding' => 0,
+                'advance_balance' => round((float) $loan->advance_balance + $excess, 2),
+                'days_past_due' => 0,
+                'collectibility' => 'Lancar',
             ]);
 
             $this->gls->recordPayment($loan, $payment);
 
-            return $payment;
+            return ['payment' => $payment, 'loan' => $loan];
         });
 
-        $this->audit->log('loan.payment_recorded', Loan::class, $loan->id, [
+        $payment = $result['payment'];
+
+        $this->audit->log('loan.paid_off', Loan::class, $loanId, [
             'payment_id' => $payment->id,
-            'installment_id' => $installment->id,
             'amount' => $payment->amount,
             'reference' => $payment->reference,
-        ]);
+        ], $tellerId);
 
         return [
             'id' => $payment->id,
-            'installment_number' => $installment->number,
             'amount' => $payment->amount,
+            'principal_amount' => $payment->principal_amount,
+            'interest_amount' => $payment->interest_amount,
+            'penalty_amount' => $payment->penalty_amount,
+            'advance_amount' => $payment->advance_amount,
             'paid_at' => $payment->paid_at->toISOString(),
             'reference' => $payment->reference,
+            'status' => $result['loan']->status,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function reversePayment(int $paymentId, string $reason, int $actorId): array
+    {
+        $this->assertActorCan($actorId, 'lns.reverse');
+
+        if (! filled($reason)) {
+            throw new RuntimeException('Alasan pembatalan pembayaran wajib diisi.');
+        }
+
+        $result = DB::transaction(function () use ($paymentId, $reason, $actorId): array {
+            $payment = Payment::query()->with(['loan.product', 'allocations', 'reversal'])->lockForUpdate()->findOrFail($paymentId);
+
+            if ($payment->reversal !== null) {
+                throw new RuntimeException('Pembayaran sudah dibatalkan.');
+            }
+
+            $loan = Loan::query()->whereKey($payment->loan_id)->with('product')->lockForUpdate()->firstOrFail();
+
+            if ($loan->status === self::STATUS_DIHAPUSKAN) {
+                throw new RuntimeException('Pembayaran pada pinjaman yang dihapuskan tidak dapat dibatalkan.');
+            }
+
+            $reversal = $payment->reversal()->create([
+                'reversed_by' => $actorId,
+                'amount' => $payment->amount,
+                'reason' => $reason,
+                'reversed_at' => now(),
+            ]);
+
+            $principalTotal = 0.0;
+            $penaltyTotal = 0.0;
+            $advanceTotal = 0.0;
+            $touchedInstallmentIds = [];
+
+            foreach ($payment->allocations as $allocation) {
+                $amount = round((float) $allocation->amount, 2);
+                $component = $allocation->component;
+
+                if ($component === 'penalty' && $allocation->loan_penalty_id !== null) {
+                    $penalty = $allocation->penalty;
+
+                    if ($penalty !== null) {
+                        $newPaid = round(max(0, (float) $penalty->paid_amount - $amount), 2);
+                        $fullyPaid = $newPaid >= (float) $penalty->amount - 0.001;
+                        $penalty->update([
+                            'paid_amount' => $newPaid,
+                            'status' => $fullyPaid ? 'Paid' : 'Outstanding',
+                            'paid_at' => $fullyPaid ? ($penalty->paid_at ?? now()) : null,
+                        ]);
+                    }
+
+                    if ($allocation->installment_id !== null) {
+                        $installment = Installment::query()->find($allocation->installment_id);
+
+                        if ($installment !== null) {
+                            $installment->paid_penalty = round(max(0, (float) $installment->paid_penalty - $amount), 2);
+                            $installment->penalty_outstanding = round((float) $installment->penalty_outstanding + $amount, 2);
+                            $installment->save();
+                            $touchedInstallmentIds[] = $installment->id;
+                        }
+                    }
+
+                    $penaltyTotal = round($penaltyTotal + $amount, 2);
+                } elseif ($component === 'interest') {
+                    if ($allocation->installment_id !== null) {
+                        $installment = Installment::query()->find($allocation->installment_id);
+
+                        if ($installment !== null) {
+                            $installment->paid_interest = round(max(0, (float) $installment->paid_interest - $amount), 2);
+                            $installment->save();
+                            $touchedInstallmentIds[] = $installment->id;
+                        }
+                    }
+                } elseif ($component === 'principal') {
+                    if ($allocation->installment_id !== null) {
+                        $installment = Installment::query()->find($allocation->installment_id);
+
+                        if ($installment !== null) {
+                            $installment->paid_principal = round(max(0, (float) $installment->paid_principal - $amount), 2);
+                            $installment->save();
+                            $touchedInstallmentIds[] = $installment->id;
+                        }
+                    }
+
+                    $principalTotal = round($principalTotal + $amount, 2);
+                } elseif ($component === 'advance') {
+                    $advanceTotal = round($advanceTotal + $amount, 2);
+                }
+            }
+
+            foreach (array_unique($touchedInstallmentIds) as $installmentId) {
+                $installment = Installment::query()->find($installmentId);
+
+                if ($installment === null) {
+                    continue;
+                }
+
+                $paidAny = (float) $installment->paid_principal > 0.001
+                    || (float) $installment->paid_interest > 0.001
+                    || (float) $installment->paid_penalty > 0.001;
+                $installment->status = $installment->isFullyPaid()
+                    ? self::STATUS_LUNAS
+                    : ($paidAny ? 'Sebagian' : self::STATUS_BELUM_LUNAS);
+                $installment->paid_at = $installment->status === self::STATUS_LUNAS
+                    ? $installment->paid_at
+                    : null;
+                $installment->save();
+            }
+
+            $loan->outstanding = round((float) $loan->outstanding + $principalTotal, 2);
+            $loan->penalty_outstanding = round((float) $loan->penalty_outstanding + $penaltyTotal, 2);
+            $loan->accrued_interest = round((float) $loan->accrued_interest + (float) $payment->interest_receivable_amount, 2);
+            $loan->advance_balance = round(max(0, (float) $loan->advance_balance - $advanceTotal), 2);
+
+            if ($loan->status === self::STATUS_LUNAS) {
+                $loan->status = self::STATUS_AKTIF;
+            }
+
+            $loan->save();
+
+            $this->gls->recordReversal($payment, $reversal);
+
+            return ['reversal' => $reversal, 'loan' => $loan];
+        });
+
+        $reversal = $result['reversal'];
+
+        $this->audit->log('loan.payment_reversed', Loan::class, $result['loan']->id, [
+            'payment_id' => $paymentId,
+            'reversal_id' => $reversal->id,
+            'amount' => $reversal->amount,
+            'reason' => $reversal->reason,
+        ], $actorId);
+
+        return [
+            'id' => $reversal->id,
+            'payment_id' => $reversal->payment_id,
+            'amount' => $reversal->amount,
+            'reason' => $reversal->reason,
+            'reversed_at' => $reversal->reversed_at->toISOString(),
+            'loan_status' => $result['loan']->status,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function restructure(int $loanId, array $data, int $approverId): array
+    {
+        $this->assertActorCan($approverId, 'lns.restructure');
+
+        $newTenor = (int) ($data['new_tenor_months'] ?? 0);
+        $newRate = (float) ($data['new_interest_rate'] ?? 0);
+        $reason = trim((string) ($data['reason'] ?? ''));
+
+        if ($newTenor < 1) {
+            throw new RuntimeException('Tenor baru harus lebih dari nol.');
+        }
+
+        if ($newRate < 0) {
+            throw new RuntimeException('Suku bunga baru tidak valid.');
+        }
+
+        if ($reason === '') {
+            throw new RuntimeException('Alasan restrukturisasi wajib diisi.');
+        }
+
+        $result = DB::transaction(function () use ($loanId, $newTenor, $newRate, $reason, $approverId): array {
+            $loan = Loan::query()->whereKey($loanId)->with('product')->lockForUpdate()->firstOrFail();
+
+            if ($loan->status !== self::STATUS_AKTIF) {
+                throw new RuntimeException('Restrukturisasi hanya dapat dilakukan untuk pinjaman aktif.');
+            }
+
+            $unpaid = $loan->installments()
+                ->whereIn('status', [self::STATUS_BELUM_LUNAS, 'Sebagian'])
+                ->orderBy('number')
+                ->get();
+
+            if ($unpaid->isEmpty()) {
+                throw new RuntimeException('Tidak ada angsuran aktif untuk direstrukturisasi.');
+            }
+
+            $oldOutstanding = round((float) $loan->outstanding, 2);
+            $oldRate = (float) $loan->interest_rate;
+            $oldTenor = (int) $loan->tenor_months;
+            $paidCount = $loan->installments()->where('status', self::STATUS_LUNAS)->count();
+            $maxNumber = (int) $loan->installments()->max('number');
+
+            foreach ($unpaid as $installment) {
+                $installment->update(['status' => 'Dibatalkan', 'paid_at' => null]);
+            }
+
+            $amountCents = (int) round($oldOutstanding * 100);
+            $principalCents = intdiv($amountCents, $newTenor);
+            $remainderCents = $amountCents % $newTenor;
+            $interest = round($oldOutstanding * $newRate / 100, 2);
+
+            for ($number = 1; $number <= $newTenor; $number++) {
+                $principal = round(($principalCents + ($number === $newTenor ? $remainderCents : 0)) / 100, 2);
+
+                $loan->installments()->create([
+                    'number' => $maxNumber + $number,
+                    'due_date' => now()->addMonths($number)->toDateString(),
+                    'amount' => round($principal + $interest, 2),
+                    'principal' => $principal,
+                    'interest' => $interest,
+                    'status' => self::STATUS_BELUM_LUNAS,
+                ]);
+            }
+
+            $loan->update([
+                'interest_rate' => $newRate,
+                'tenor_months' => $paidCount + $newTenor,
+            ]);
+
+            $restructure = $loan->restructures()->create([
+                'type' => $data['type'] ?? 'Reschedule',
+                'old_tenor_months' => $oldTenor,
+                'new_tenor_months' => $newTenor,
+                'old_interest_rate' => $oldRate,
+                'new_interest_rate' => $newRate,
+                'old_outstanding' => $oldOutstanding,
+                'new_outstanding' => $oldOutstanding,
+                'reason' => $reason,
+                'approved_by' => $approverId,
+                'restructured_at' => now(),
+            ]);
+
+            return ['restructure' => $restructure, 'loan' => $loan];
+        });
+
+        $this->audit->log('loan.restructured', Loan::class, $loanId, [
+            'restructure_id' => $result['restructure']->id,
+            'new_tenor_months' => $newTenor,
+            'new_interest_rate' => $newRate,
+            'reason' => $reason,
+        ], $approverId);
+
+        return [
+            'id' => $result['restructure']->id,
+            'loan_id' => $loanId,
+            'new_tenor_months' => $newTenor,
+            'new_interest_rate' => $newRate,
+            'reason' => $reason,
+            'restructured_at' => $result['restructure']->restructured_at->toISOString(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function writeOff(int $loanId, string $reason, int $approverId): array
+    {
+        $this->assertActorCan($approverId, 'lns.write_off');
+
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw new RuntimeException('Alasan penghapusan piutang wajib diisi.');
+        }
+
+        $result = DB::transaction(function () use ($loanId, $reason, $approverId): array {
+            $loan = Loan::query()->whereKey($loanId)->with('product')->lockForUpdate()->firstOrFail();
+
+            if ($loan->status !== self::STATUS_AKTIF) {
+                throw new RuntimeException('Penghapusan piutang hanya dapat dilakukan untuk pinjaman aktif.');
+            }
+
+            $principal = round((float) $loan->outstanding, 2);
+            $interest = round((float) $loan->accrued_interest, 2);
+            $penalty = round((float) $loan->penalty_outstanding, 2);
+            $total = round($principal + $interest + $penalty, 2);
+
+            if ($total <= 0.001) {
+                throw new RuntimeException('Tidak ada piutang yang dapat dihapuskan.');
+            }
+
+            $writeOff = $loan->writeOffs()->create([
+                'amount' => $total,
+                'principal_amount' => $principal,
+                'interest_amount' => $interest,
+                'penalty_amount' => $penalty,
+                'reason' => $reason,
+                'approved_by' => $approverId,
+                'written_off_at' => now(),
+            ]);
+
+            foreach ($loan->installments()
+                ->whereIn('status', [self::STATUS_BELUM_LUNAS, 'Sebagian'])
+                ->get() as $installment) {
+                $installment->update([
+                    'status' => self::STATUS_DIHAPUSKAN,
+                    'penalty_outstanding' => 0,
+                    'paid_at' => null,
+                ]);
+            }
+
+            $loan->penalties()->where('status', 'Outstanding')->update(['status' => 'Waived']);
+
+            $loan->update([
+                'status' => self::STATUS_DIHAPUSKAN,
+                'outstanding' => 0,
+                'accrued_interest' => 0,
+                'penalty_outstanding' => 0,
+                'written_off_at' => now(),
+            ]);
+
+            $this->gls->recordWriteOff($loan, $writeOff);
+
+            return ['write_off' => $writeOff, 'loan' => $loan];
+        });
+
+        $writeOff = $result['write_off'];
+
+        $this->audit->log('loan.written_off', Loan::class, $loanId, [
+            'write_off_id' => $writeOff->id,
+            'amount' => $writeOff->amount,
+            'principal_amount' => $writeOff->principal_amount,
+            'interest_amount' => $writeOff->interest_amount,
+            'penalty_amount' => $writeOff->penalty_amount,
+            'reason' => $reason,
+        ], $approverId);
+
+        return [
+            'id' => $writeOff->id,
+            'loan_id' => $loanId,
+            'amount' => $writeOff->amount,
+            'principal_amount' => $writeOff->principal_amount,
+            'interest_amount' => $writeOff->interest_amount,
+            'penalty_amount' => $writeOff->penalty_amount,
+            'reason' => $writeOff->reason,
+            'written_off_at' => $writeOff->written_off_at->toISOString(),
+            'status' => $result['loan']->status,
+        ];
+    }
+
+    /**
+     * @return array{level: int, required: int, members: int}
+     */
+    private function approvalRequirements(int $level): array
+    {
+        $defaults = [
+            1 => ['approvals' => 1, 'members' => 1],
+            2 => ['approvals' => 2, 'members' => 2],
+            3 => ['approvals' => 2, 'members' => 3],
+        ];
+        $default = $defaults[$level] ?? $defaults[3];
+
+        return [
+            'level' => $level,
+            'required' => (int) SystemParameter::value("approval_level_{$level}_approvals", $default['approvals']),
+            'members' => (int) SystemParameter::value("approval_level_{$level}_members", $default['members']),
+        ];
+    }
+
+    private function assertActorCan(int $actorId, string $permission): void
+    {
+        $user = User::query()->find($actorId);
+
+        if ($user === null || ! $user->can($permission)) {
+            throw new RuntimeException('Aktor tidak memiliki kewenangan untuk aksi ini.');
+        }
     }
 
     private function loanForCustomer(int $channelUserId, int $loanId): Loan
@@ -532,6 +1444,123 @@ class LnsService
         return Loan::query()
             ->whereHas('customer', fn ($query) => $query->where('channel_user_id', $channelUserId))
             ->findOrFail($loanId);
+    }
+
+    private function rejectionReason(Loan $loan): ?string
+    {
+        if ($loan->status !== self::STATUS_DITOLAK) {
+            return null;
+        }
+
+        $verification = $loan->verifications->sortByDesc('id')->first();
+        if ($verification?->decision === self::DECISION_TOLAK && filled($verification->reason)) {
+            return $verification->reason;
+        }
+
+        $rejectedApproval = $loan->approvals->where('decision', self::DECISION_TOLAK)->sortByDesc('id')->first();
+        if ($rejectedApproval !== null) {
+            return 'Ditolak pada tahap persetujuan.';
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<int, array{key: string, label: string, state: string, at: ?string, note: ?string}>
+     */
+    private function timeline(Loan $loan): array
+    {
+        $verification = $loan->verifications->sortByDesc('id')->first();
+        $analysis = $loan->analyses->sortByDesc('id')->first();
+        $approval = $loan->approvals->sortByDesc('id')->first();
+        $rejected = $loan->status === self::STATUS_DITOLAK;
+        $rejectionReason = $this->rejectionReason($loan);
+        $rejectedAtVerification = $rejected && $verification?->decision === self::DECISION_TOLAK;
+        $rejectedAtApproval = $rejected && ! $rejectedAtVerification;
+
+        $approved = in_array($loan->status, [self::STATUS_DISETUJUI, self::STATUS_AKTIF, self::STATUS_LUNAS], true);
+        $disbursed = in_array($loan->status, [self::STATUS_AKTIF, self::STATUS_LUNAS], true);
+
+        $steps = [
+            [
+                'key' => 'diajukan',
+                'label' => 'Diajukan',
+                'at' => $loan->applied_at?->toISOString(),
+                'done' => $loan->applied_at !== null,
+                'rejected' => false,
+                'note' => null,
+            ],
+            [
+                'key' => 'verifikasi',
+                'label' => 'Verifikasi Awal',
+                'at' => $verification?->created_at?->toISOString(),
+                'done' => ($verification !== null && $verification->decision === self::DECISION_DITERUSKAN)
+                    || in_array($loan->status, [self::STATUS_ANALISIS, self::STATUS_DISETUJUI, self::STATUS_AKTIF, self::STATUS_LUNAS], true),
+                'rejected' => $rejectedAtVerification,
+                'note' => $rejectedAtVerification ? $rejectionReason : null,
+            ],
+            [
+                'key' => 'analisis',
+                'label' => 'Analisis Kelayakan',
+                'at' => $analysis?->created_at?->toISOString(),
+                'done' => $analysis !== null || $approved,
+                'rejected' => false,
+                'note' => $analysis?->recommendation,
+            ],
+            [
+                'key' => 'persetujuan',
+                'label' => 'Persetujuan',
+                'at' => $approval?->created_at?->toISOString(),
+                'done' => $approved,
+                'rejected' => $rejectedAtApproval,
+                'note' => $rejectedAtApproval ? $rejectionReason : null,
+            ],
+            [
+                'key' => 'akad',
+                'label' => 'Akad',
+                'at' => $loan->akad?->signed_at?->toISOString(),
+                'done' => $loan->akad !== null || $disbursed,
+                'rejected' => false,
+                'note' => null,
+            ],
+            [
+                'key' => 'dicairkan',
+                'label' => 'Dicairkan',
+                'at' => $loan->disbursed_at?->toISOString(),
+                'done' => $loan->disbursed_at !== null || $disbursed,
+                'rejected' => false,
+                'note' => null,
+            ],
+        ];
+
+        $currentAssigned = false;
+
+        return array_map(function (array $step) use ($rejected, &$currentAssigned): array {
+            $rejectedStep = (bool) $step['rejected'];
+            unset($step['rejected']);
+
+            if ($step['done']) {
+                $state = 'done';
+            } elseif ($rejectedStep) {
+                $state = 'rejected';
+                $currentAssigned = true;
+            } elseif ($rejected) {
+                $state = 'pending';
+            } elseif (! $currentAssigned) {
+                $state = 'current';
+                $currentAssigned = true;
+            } else {
+                $state = 'pending';
+            }
+
+            return [
+                'key' => $step['key'],
+                'label' => $step['label'],
+                'state' => $state,
+                'at' => $step['at'],
+                'note' => $step['note'],
+            ];
+        }, $steps);
     }
 
     /**
@@ -546,9 +1575,16 @@ class LnsService
             'product_id' => $loan->loan_product_id,
             'amount' => $loan->amount,
             'tenor_months' => $loan->tenor_months,
+            'purpose' => $loan->purpose,
             'interest_rate' => $loan->interest_rate,
             'status' => $loan->status,
             'outstanding' => $loan->outstanding,
+            'accrued_interest' => $loan->accrued_interest,
+            'penalty_outstanding' => $loan->penalty_outstanding,
+            'advance_balance' => $loan->advance_balance,
+            'days_past_due' => $loan->days_past_due,
+            'collectibility' => $loan->collectibility,
+            'written_off_at' => $loan->written_off_at?->toDateString(),
             'applied_at' => $loan->applied_at?->toDateString(),
             'approved_at' => $loan->approved_at?->toDateString(),
             'disbursed_at' => $loan->disbursed_at?->toDateString(),
@@ -561,17 +1597,21 @@ class LnsService
             return;
         }
 
-        $principal = round((float) $loan->amount / $loan->tenor_months, 2);
+        $amountCents = (int) round((float) $loan->amount * 100);
+        $principalCents = intdiv($amountCents, $loan->tenor_months);
+        $remainderCents = $amountCents % $loan->tenor_months;
         $interest = round((float) $loan->amount * (float) $loan->interest_rate / 100, 2);
 
         for ($number = 1; $number <= $loan->tenor_months; $number++) {
+            $principal = ($principalCents + ($number === $loan->tenor_months ? $remainderCents : 0)) / 100;
+
             $loan->installments()->create([
                 'number' => $number,
                 'due_date' => now()->addMonths($number)->toDateString(),
-                'amount' => $principal + $interest,
+                'amount' => round($principal + $interest, 2),
                 'principal' => $principal,
                 'interest' => $interest,
-                'status' => 'Belum Lunas',
+                'status' => self::STATUS_BELUM_LUNAS,
             ]);
         }
     }

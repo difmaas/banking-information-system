@@ -24,6 +24,7 @@ class LoanController extends Controller
             'product_id' => ['required', 'integer', 'min:1'],
             'amount' => ['required', 'numeric', 'min:1'],
             'tenor_months' => ['required', 'integer', 'min:1'],
+            'purpose' => ['nullable', 'string', 'max:255'],
         ]);
 
         try {

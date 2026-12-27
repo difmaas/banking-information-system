@@ -36,7 +36,7 @@ return [
     ],
 
     'core' => [
-        'driver' => env('CORE_DRIVER', 'stub'),
+        'driver' => env('CORE_DRIVER', 'http'),
         'base_url' => env('CORE_BASE_URL', 'http://localhost:8001'),
         'service_token' => env('CORE_SERVICE_TOKEN'),
         'hmac_secret' => env('CORE_SERVICE_SECRET'),

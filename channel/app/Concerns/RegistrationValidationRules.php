@@ -34,8 +34,8 @@ trait RegistrationValidationRules
                 'max:255',
                 Rule::unique(User::class, 'email'),
             ],
-            'occupation' => ['required', 'string', 'max:255'],
-            'monthly_income' => ['required', 'numeric', 'min:0'],
+            'occupation' => ['nullable', 'string', 'max:255'],
+            'monthly_income' => ['nullable', 'numeric', 'min:0'],
             'terms' => ['accepted'],
         ];
     }

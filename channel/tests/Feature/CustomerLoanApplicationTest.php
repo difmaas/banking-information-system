@@ -10,6 +10,7 @@ test('nasabah can simulate and submit a loan application', function () {
     $component = Livewire::test('pages::customer.loan-application')
         ->set('amount', '5000000')
         ->set('tenor_months', '6')
+        ->set('purpose', 'Modal usaha')
         ->call('simulate')
         ->assertHasNoErrors()
         ->assertSet('simulation.monthly_installment', 895833.33);
@@ -25,6 +26,7 @@ test('loan submission is blocked when required documents are missing', function 
     $component = Livewire::test('pages::customer.loan-application')
         ->set('amount', '5000000')
         ->set('tenor_months', '6')
+        ->set('purpose', 'Modal usaha')
         ->set('documents', [
             ['type' => 'ktp', 'name' => 'ktp.jpg', 'size' => 100],
         ]);
@@ -40,6 +42,7 @@ test('loan submission requires pin confirmation', function () {
     $component = Livewire::test('pages::customer.loan-application')
         ->set('amount', '5000000')
         ->set('tenor_months', '6')
+        ->set('purpose', 'Modal usaha')
         ->call('submit')
         ->assertSet('needsPin', true);
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -42,13 +43,15 @@ class InternalApiTest extends TestCase
         ]);
 
         $timestamp = (string) now()->timestamp;
-        $canonical = 'GET|/api/internal/v1/modules|'.$timestamp.'|';
+        $nonce = (string) Str::uuid();
+        $canonical = 'GET|/api/internal/v1/modules|'.$timestamp.'|'.$nonce.'|';
         $signature = hash_hmac('sha256', $canonical, 'test-secret');
 
         $this->get('/api/internal/v1/modules', [
             'Accept' => 'application/json',
             'X-Service-Token' => 'test-token',
             'X-Timestamp' => $timestamp,
+            'X-Nonce' => $nonce,
             'X-Signature' => $signature,
         ])
             ->assertOk()
@@ -70,6 +73,7 @@ class InternalApiTest extends TestCase
         $this->getJson('/api/internal/v1/modules', [
             'X-Service-Token' => 'test-token',
             'X-Timestamp' => (string) now()->timestamp,
+            'X-Nonce' => (string) Str::uuid(),
             'X-Signature' => 'invalid',
         ])->assertUnauthorized();
     }

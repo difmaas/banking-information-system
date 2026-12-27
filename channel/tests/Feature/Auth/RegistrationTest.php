@@ -18,8 +18,6 @@ test('new users can register', function () {
         'nik' => '3204012345678901',
         'phone' => '081234567890',
         'email' => 'test@example.com',
-        'occupation' => 'Karyawan swasta',
-        'monthly_income' => 7500000,
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',
@@ -46,6 +44,6 @@ test('registration requires a valid nik and accepted terms', function () {
         'password_confirmation' => 'password',
     ]);
 
-    $response->assertSessionHasErrors(['nik', 'phone', 'occupation', 'monthly_income', 'terms']);
+    $response->assertSessionHasErrors(['nik', 'phone', 'terms']);
     $this->assertGuest();
 });

@@ -2,7 +2,7 @@
     <div class="flex flex-col gap-6">
         <x-auth-header
             :title="__('Buat akun nasabah')"
-            :description="__('Lengkapi data diri dan amankan akun Anda dalam dua langkah.')"
+            :description="__('Lengkapi data diri dan amankan akun Anda. Data pekerjaan dapat dilengkapi nanti di profil.')"
         />
 
         <x-auth-session-status :status="session('status')" />
@@ -31,22 +31,22 @@
             <div class="flex items-center gap-3">
                 <div class="flex items-center gap-2">
                     <span
-                        class="flex size-7 items-center justify-center rounded-full text-xs font-semibold"
-                        :class="step >= 1 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'"
+                        class="flex size-8 items-center justify-center rounded-full border-[1.5px] text-xs font-extrabold"
+                        :class="step >= 1 ? 'border-foreground bg-brand-lime text-foreground shadow-sm' : 'border-border bg-muted text-muted-foreground'"
                     >1</span>
-                    <span class="text-xs font-medium" :class="step >= 1 ? 'text-foreground' : 'text-muted-foreground'">
+                    <span class="text-xs font-bold" :class="step >= 1 ? 'text-foreground' : 'text-muted-foreground'">
                         {{ __('Data diri') }}
                     </span>
                 </div>
 
-                <div class="h-px flex-1" :class="step === 2 ? 'bg-primary' : 'bg-border'"></div>
+                <div class="h-0.5 flex-1 rounded-full" :class="step === 2 ? 'bg-foreground' : 'bg-border'"></div>
 
                 <div class="flex items-center gap-2">
                     <span
-                        class="flex size-7 items-center justify-center rounded-full text-xs font-semibold"
-                        :class="step === 2 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'"
+                        class="flex size-8 items-center justify-center rounded-full border-[1.5px] text-xs font-extrabold"
+                        :class="step === 2 ? 'border-foreground bg-brand-lime text-foreground shadow-sm' : 'border-border bg-muted text-muted-foreground'"
                     >2</span>
-                    <span class="text-xs font-medium" :class="step === 2 ? 'text-foreground' : 'text-muted-foreground'">
+                    <span class="text-xs font-bold" :class="step === 2 ? 'text-foreground' : 'text-muted-foreground'">
                         {{ __('Keamanan') }}
                     </span>
                 </div>
@@ -116,47 +116,17 @@
                     <x-ui.field-error :messages="$errors->get('email')" />
                 </x-ui.field>
 
-                <x-ui.field>
-                    <x-ui.field-label for="occupation">{{ __('Pekerjaan') }}</x-ui.field-label>
-                    <x-ui.input
-                        id="occupation"
-                        name="occupation"
-                        type="text"
-                        :value="old('occupation')"
-                        required
-                        autocomplete="organization-title"
-                        placeholder="Contoh: Karyawan swasta"
-                    />
-                    <x-ui.field-error :messages="$errors->get('occupation')" />
-                </x-ui.field>
-
-                <x-ui.field>
-                    <x-ui.field-label for="monthly_income">{{ __('Penghasilan Bulanan') }}</x-ui.field-label>
-                    <x-ui.input
-                        id="monthly_income"
-                        name="monthly_income"
-                        type="number"
-                        min="0"
-                        :value="old('monthly_income')"
-                        required
-                        placeholder="0"
-                    />
-                    <x-ui.field-error :messages="$errors->get('monthly_income')" />
-                </x-ui.field>
-
-                <x-ui.alert tone="info">
-                    <x-lucide-id-card />
-                    <x-ui.alert-description>
-                        {{ __('Pastikan NIK dan nama sesuai KTP. NIK akan diverifikasi saat proses pengajuan kredit.') }}
-                    </x-ui.alert-description>
-                </x-ui.alert>
+                <div class="flex items-start gap-2.5 rounded-2xl border-[1.5px] border-foreground/15 bg-muted/60 p-3.5 text-xs font-medium leading-5 text-muted-foreground">
+                    <x-lucide-shield-check class="mt-0.5 size-4 shrink-0 text-foreground" />
+                    <p>{{ __('Pastikan NIK dan nama sesuai KTP. Data pekerjaan, penghasilan, dan dokumen dilengkapi di profil sebelum mengajukan kredit.') }}</p>
+                </div>
 
                 <x-ui.button
                     type="button"
                     class="w-full"
                     x-on:click="
                         let valid = true;
-                        ['name', 'nik', 'phone', 'email', 'occupation', 'monthly_income'].forEach((field) => {
+                        ['name', 'nik', 'phone', 'email'].forEach((field) => {
                             const input = $root.querySelector('[name=' + field + ']');
                             if (input && !input.reportValidity()) valid = false;
                         });

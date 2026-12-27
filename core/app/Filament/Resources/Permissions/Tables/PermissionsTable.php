@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Permissions\Tables;
 
+use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -13,6 +14,9 @@ class PermissionsTable
             ->columns([
                 TextColumn::make('name')->searchable(),
                 TextColumn::make('guard_name')->searchable(),
+            ])
+            ->recordActions([
+                EditAction::make(),
             ]);
     }
 }

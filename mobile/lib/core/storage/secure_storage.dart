@@ -1,23 +1,25 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'token_store.dart';
+
 /// Secure storage wrapper for sensitive values such as authentication tokens.
-class SecureStorage {
+class SecureStorage implements TokenStore {
   SecureStorage({FlutterSecureStorage? storage})
     : _storage = storage ?? const FlutterSecureStorage();
 
   static const String _tokenKey = 'auth_token';
 
-  /// Saves the authentication token.
+  @override
   Future<void> saveToken(String token) {
     return _storage.write(key: _tokenKey, value: token);
   }
 
-  /// Reads the stored authentication token, if any.
+  @override
   Future<String?> readToken() {
     return _storage.read(key: _tokenKey);
   }
 
-  /// Removes all stored values, including the authentication token.
+  @override
   Future<void> clear() {
     return _storage.deleteAll();
   }

@@ -25,6 +25,9 @@ class LoanForm
                 TextInput::make('tenor_months')
                     ->required()
                     ->numeric(),
+                TextInput::make('purpose')
+                    ->label('Tujuan Pengajuan')
+                    ->maxLength(255),
                 TextInput::make('interest_rate')
                     ->required()
                     ->numeric(),

@@ -34,6 +34,14 @@ class LoanProductForm
                 TextInput::make('interest_rate')
                     ->required()
                     ->numeric(),
+                TextInput::make('late_fee_daily_rate')
+                    ->label('Denda Harian (%)')
+                    ->numeric()
+                    ->default(0),
+                TextInput::make('grace_period_days')
+                    ->label('Masa Tenggang (hari)')
+                    ->numeric()
+                    ->default(0),
                 Toggle::make('is_active')
                     ->required(),
             ]);

@@ -15,7 +15,7 @@
 @endphp
 
 @if ($hasSlot || $items->isNotEmpty())
-    <div role="alert" data-slot="field-error" {{ $attributes->twMerge('text-destructive text-sm font-normal') }}>
+    <div role="alert" data-slot="field-error" {{ $attributes->twMerge('text-destructive text-xs font-semibold') }}>
         @if ($hasSlot)
             {{ $slot }}
         @elseif ($items->count() === 1)

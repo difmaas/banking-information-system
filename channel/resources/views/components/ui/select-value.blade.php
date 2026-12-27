@@ -12,7 +12,7 @@
     <template x-for="o in selected" :key="o.value">
         <span
             x-show="multiple"
-            class="bg-secondary text-secondary-foreground inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium"
+            class="bg-secondary text-secondary-foreground border-foreground/15 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
         >
             <span x-text="o.label"></span>
             <span

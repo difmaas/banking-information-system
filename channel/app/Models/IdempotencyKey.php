@@ -17,6 +17,7 @@ class IdempotencyKey extends Model
         'path',
         'status_code',
         'response',
+        'expires_at',
     ];
 
     /**
@@ -24,6 +25,7 @@ class IdempotencyKey extends Model
      */
     protected $casts = [
         'response' => 'array',
+        'expires_at' => 'datetime',
     ];
 
     /**

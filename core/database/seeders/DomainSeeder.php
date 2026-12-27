@@ -3,16 +3,23 @@
 namespace Database\Seeders;
 
 use App\Models\SystemParameter;
+use App\Models\User;
 use App\Modules\Cis\Models\CreditHistory;
 use App\Modules\Cis\Models\Customer;
 use App\Modules\Cis\Models\CustomerDocument;
 use App\Modules\Gls\Models\ChartOfAccount;
+use App\Modules\Gls\Models\GlAccountMapping;
 use App\Modules\Gls\Models\Journal;
 use App\Modules\Gls\Models\JournalLine;
 use App\Modules\Lns\Models\Akad;
 use App\Modules\Lns\Models\Installment;
 use App\Modules\Lns\Models\Loan;
+use App\Modules\Lns\Models\LoanAnalysis;
+use App\Modules\Lns\Models\LoanApproval;
+use App\Modules\Lns\Models\LoanCollateral;
+use App\Modules\Lns\Models\LoanNotification;
 use App\Modules\Lns\Models\LoanProduct;
+use App\Modules\Lns\Models\LoanVerification;
 use App\Modules\Lns\Models\Payment;
 use Illuminate\Database\Seeder;
 
@@ -23,7 +30,9 @@ class DomainSeeder extends Seeder
         $this->seedParameters();
         $this->seedChartOfAccounts();
         $product = $this->seedLoanProduct();
-        $this->seedCustomer($product);
+        $this->seedGlMappings($product);
+        $customer = $this->seedCustomer($product);
+        $this->seedWorkflowLoans($customer, $product);
     }
 
     private function seedParameters(): void
@@ -35,8 +44,23 @@ class DomainSeeder extends Seeder
             'approval_level_2_approvals' => ['2', 'Jumlah setuju minimal tingkat 2.'],
             'approval_level_3_approvals' => ['2', 'Jumlah setuju minimal tingkat 3.'],
             'approval_level_3_members' => ['3', 'Jumlah anggota komite tingkat 3.'],
+            'approval_level_1_members' => ['1', 'Jumlah anggota pemutus tingkat 1.'],
+            'approval_level_2_members' => ['2', 'Jumlah anggota pemutus tingkat 2.'],
+            'collectibility_allowed' => ['Lancar', 'Daftar kolektibilitas yang diizinkan, dipisahkan koma.'],
+            'employment_allowed' => ['Karyawan Swasta,Wiraswasta,PNS,Profesional,Pedagang,Buruh,TNI/Polri', 'Daftar pekerjaan yang diizinkan, dipisahkan koma.'],
+            'credit_history_allowed' => ['Lunas', 'Daftar status riwayat kredit yang diizinkan, dipisahkan koma.'],
             'installment_income_ratio_max' => ['0.3', 'Rasio angsuran maksimal terhadap penghasilan.'],
             'required_documents' => ['ktp,kk,slip_gaji', 'Dokumen wajib sebelum pengajuan kredit dikirim.'],
+            'collectibility_dpd_special' => ['1', 'Batas hari tunggakan minimum kolektibilitas Dalam Perhatian Khusus.'],
+            'collectibility_dpd_substandard' => ['91', 'Batas hari tunggakan minimum kolektibilitas Kurang Lancar.'],
+            'collectibility_dpd_doubtful' => ['121', 'Batas hari tunggakan minimum kolektibilitas Diragukan.'],
+            'collectibility_dpd_loss' => ['181', 'Batas hari tunggakan minimum kolektibilitas Macet.'],
+            'scoring_weight_collectibility' => ['30', 'Bobot skor kriteria kolektibilitas.'],
+            'scoring_weight_employment' => ['20', 'Bobot skor kriteria pekerjaan.'],
+            'scoring_weight_income' => ['30', 'Bobot skor kriteria penghasilan.'],
+            'scoring_weight_credit_history' => ['20', 'Bobot skor kriteria riwayat kredit.'],
+            'scoring_min_score' => ['85', 'Skor minimum agar pengajuan direkomendasikan layak.'],
+            'max_loan_to_value' => ['80', 'Batas maksimum Loan to Value (LTV) jaminan dalam persen.'],
         ];
 
         foreach ($parameters as $key => [$value, $description]) {
@@ -52,7 +76,12 @@ class DomainSeeder extends Seeder
         $accounts = [
             ['1000', 'Kas', 'Asset', 'Debit'],
             ['1300', 'Piutang Kredit', 'Asset', 'Debit'],
+            ['1350', 'Piutang Bunga', 'Asset', 'Debit'],
+            ['1360', 'Piutang Denda', 'Asset', 'Debit'],
+            ['2000', 'Kewajiban Pembayaran Dimuka', 'Liability', 'Kredit'],
             ['4000', 'Pendapatan Bunga', 'Revenue', 'Kredit'],
+            ['4100', 'Pendapatan Denda', 'Revenue', 'Kredit'],
+            ['5000', 'Beban Penghapusan Piutang', 'Expense', 'Debit'],
         ];
 
         foreach ($accounts as [$code, $name, $type, $normalBalance]) {
@@ -75,13 +104,63 @@ class DomainSeeder extends Seeder
                 'min_tenor_months' => 6,
                 'max_tenor_months' => 60,
                 'interest_rate' => 1.25,
+                'late_fee_daily_rate' => 0.1,
+                'grace_period_days' => 0,
                 'is_active' => true,
             ],
         );
     }
 
-    private function seedCustomer(LoanProduct $product): void
+    private function seedGlMappings(LoanProduct $product): void
     {
+        $mappings = [
+            'disbursement' => ['receivable' => '1300', 'cash' => '1000'],
+            'payment' => [
+                'cash' => '1000',
+                'receivable' => '1300',
+                'interest_income' => '4000',
+                'interest_receivable' => '1350',
+                'penalty_receivable' => '1360',
+                'advance' => '2000',
+            ],
+            'interest_accrual' => ['interest_receivable' => '1350', 'interest_income' => '4000'],
+            'penalty_accrual' => ['penalty_receivable' => '1360', 'penalty_income' => '4100'],
+            'write_off' => [
+                'expense' => '5000',
+                'receivable' => '1300',
+                'interest_receivable' => '1350',
+                'penalty_receivable' => '1360',
+            ],
+            'reversal' => [
+                'cash' => '1000',
+                'receivable' => '1300',
+                'interest_income' => '4000',
+                'interest_receivable' => '1350',
+                'penalty_receivable' => '1360',
+                'advance' => '2000',
+            ],
+        ];
+
+        foreach ($mappings as $event => $roles) {
+            foreach ($roles as $role => $accountCode) {
+                GlAccountMapping::query()->firstOrCreate(
+                    [
+                        'loan_product_id' => $product->id,
+                        'event' => $event,
+                        'role' => $role,
+                    ],
+                    ['account_code' => $accountCode],
+                );
+            }
+        }
+    }
+
+    private function seedCustomer(LoanProduct $product): Customer
+    {
+        $staf = User::query()->where('email', 'staf@bis.test')->firstOrFail();
+        $analyst = User::query()->where('email', 'analis@bis.test')->firstOrFail();
+        $teller = User::query()->where('email', 'teller@bis.test')->firstOrFail();
+
         $customer = Customer::query()->firstOrCreate(
             ['channel_user_id' => 1],
             [
@@ -91,8 +170,23 @@ class DomainSeeder extends Seeder
                 'phone' => '081234567890',
                 'address' => 'Jl. Contoh No. 1, Medan',
                 'occupation' => 'Karyawan Swasta',
+                'work_duration' => 4,
                 'monthly_income' => 7500000,
+                'monthly_expense' => 2750000,
                 'collectibility' => 'Lancar',
+                'kyc_identity_ok' => true,
+                'kyc_address_ok' => true,
+                'kyc_documents_ok' => true,
+                'kyc_pep' => false,
+                'kyc_sanctions' => false,
+                'kyc_risk_level' => 'Rendah',
+                'kyc_status' => 'Terverifikasi',
+                'kyc_notes' => 'Sesuai dokumen identitas.',
+                'kyc_verified_at' => now()->subDays(5),
+                'kyc_verified_by' => $staf->id,
+                'aml_checked_at' => now()->subDays(5),
+                'aml_checked_by' => $analyst->id,
+                'aml_notes' => 'Tidak terindikasi PEP/sanksi.',
             ],
         );
 
@@ -117,23 +211,35 @@ class DomainSeeder extends Seeder
             );
         }
 
+        $amount = 25000000;
+        $tenor = 24;
+        $interestRate = 1.25;
+        $paidInstallments = 5;
+        $amountCents = $amount * 100;
+        $principalCents = intdiv($amountCents, $tenor);
+        $remainderCents = $amountCents % $tenor;
+        $outstanding = round(($amountCents - ($paidInstallments * $principalCents)) / 100, 2);
+
         $loan = Loan::query()->firstOrCreate(
-            ['customer_id' => $customer->id, 'loan_product_id' => $product->id, 'amount' => 25000000],
+            ['customer_id' => $customer->id, 'loan_product_id' => $product->id, 'amount' => $amount],
             [
-                'tenor_months' => 24,
-                'interest_rate' => 1.25,
+                'tenor_months' => $tenor,
+                'purpose' => 'Kebutuhan modal usaha',
+                'interest_rate' => $interestRate,
                 'status' => 'Aktif',
-                'outstanding' => 18750000,
+                'outstanding' => $outstanding,
+                'disbursed_by' => $teller->id,
+                'last_accrued_on' => now()->toDateString(),
                 'applied_at' => now()->subMonths(7),
                 'approved_at' => now()->subMonths(6),
                 'disbursed_at' => now()->subMonths(6),
             ],
         );
 
-        $principal = round(25000000 / 24, 2);
-        $interest = round(25000000 * 1.25 / 100, 2);
+        $interest = round($amount * $interestRate / 100, 2);
 
-        for ($number = 1; $number <= 6; $number++) {
+        for ($number = 1; $number <= $tenor; $number++) {
+            $principal = round(($principalCents + ($number === $tenor ? $remainderCents : 0)) / 100, 2);
             $installment = Installment::query()->firstOrCreate(
                 ['loan_id' => $loan->id, 'number' => $number],
                 [
@@ -141,17 +247,28 @@ class DomainSeeder extends Seeder
                     'amount' => $principal + $interest,
                     'principal' => $principal,
                     'interest' => $interest,
-                    'status' => $number < 6 ? 'Lunas' : 'Belum Lunas',
-                    'paid_at' => $number < 6 ? now()->subMonths(6)->addMonths($number) : null,
+                    'paid_principal' => $number <= $paidInstallments ? $principal : 0,
+                    'paid_interest' => $number <= $paidInstallments ? $interest : 0,
+                    'paid_penalty' => 0,
+                    'penalty_outstanding' => 0,
+                    'status' => $number <= $paidInstallments ? 'Lunas' : 'Belum Lunas',
+                    'paid_at' => $number <= $paidInstallments ? now()->subMonths(6)->addMonths($number) : null,
                 ],
             );
 
-            if ($number < 6) {
+            if ($number <= $paidInstallments) {
                 Payment::query()->firstOrCreate(
                     ['installment_id' => $installment->id],
                     [
                         'loan_id' => $loan->id,
+                        'teller_id' => $teller->id,
                         'amount' => $principal + $interest,
+                        'principal_amount' => $principal,
+                        'interest_amount' => $interest,
+                        'penalty_amount' => 0,
+                        'advance_amount' => 0,
+                        'interest_receivable_amount' => 0,
+                        'type' => 'payment',
                         'paid_at' => now()->subMonths(6)->addMonths($number),
                         'reference' => 'PAY-'.str_pad((string) $number, 6, '0', STR_PAD_LEFT),
                     ],
@@ -179,8 +296,8 @@ class DomainSeeder extends Seeder
         );
 
         foreach ([
-            ['1000', 0, $loan->amount],
             ['1300', $loan->amount, 0],
+            ['1000', 0, $loan->amount],
         ] as [$code, $debit, $credit]) {
             JournalLine::query()->firstOrCreate(
                 [
@@ -189,6 +306,159 @@ class DomainSeeder extends Seeder
                 ],
                 ['debit' => $debit, 'credit' => $credit],
             );
+        }
+
+        $accountIds = [
+            '1000' => ChartOfAccount::query()->where('code', '1000')->firstOrFail()->id,
+            '1300' => ChartOfAccount::query()->where('code', '1300')->firstOrFail()->id,
+            '4000' => ChartOfAccount::query()->where('code', '4000')->firstOrFail()->id,
+        ];
+
+        foreach ($loan->payments()->orderBy('id')->get() as $payment) {
+            $paymentJournal = Journal::query()->firstOrCreate(
+                ['reference' => 'PAY-'.$payment->id],
+                [
+                    'date' => $payment->paid_at->toDateString(),
+                    'description' => 'Pembayaran angsuran kredit '.$loan->id,
+                    'source_type' => Payment::class,
+                    'source_id' => $payment->id,
+                ],
+            );
+
+            $paidPrincipal = (float) ($payment->installment?->principal ?? 0);
+            $paidInterest = round((float) $payment->amount - $paidPrincipal, 2);
+
+            foreach ([
+                ['1000', $payment->amount, 0],
+                ['1300', 0, $paidPrincipal],
+                ['4000', 0, $paidInterest],
+            ] as [$code, $debit, $credit]) {
+                JournalLine::query()->firstOrCreate(
+                    [
+                        'journal_id' => $paymentJournal->id,
+                        'account_id' => $accountIds[$code],
+                    ],
+                    ['debit' => $debit, 'credit' => $credit],
+                );
+            }
+        }
+
+        foreach ([
+            ['Aktif', 'Kredit dicairkan', 'Kredit #'.$loan->id.' telah dicairkan.'],
+        ] as [$status, $title, $message]) {
+            LoanNotification::query()->firstOrCreate(
+                ['loan_id' => $loan->id, 'status' => $status, 'title' => $title],
+                ['customer_id' => $customer->id, 'message' => $message, 'created_at' => now()->subMonths(6)],
+            );
+        }
+
+        return $customer;
+    }
+
+    private function seedWorkflowLoans(Customer $customer, LoanProduct $product): void
+    {
+        $officer = User::query()->where('email', 'staf@bis.test')->firstOrFail();
+        $analyst = User::query()->where('email', 'analis@bis.test')->firstOrFail();
+        $approver = User::query()->where('email', 'komite@bis.test')->firstOrFail();
+
+        foreach ([
+            ['Diajukan', 6000000],
+            ['Verifikasi', 8000000],
+            ['Analisis', 12000000],
+            ['Disetujui', 20000000],
+        ] as [$status, $amount]) {
+            $loan = Loan::query()->firstOrCreate(
+                ['customer_id' => $customer->id, 'loan_product_id' => $product->id, 'amount' => $amount],
+                [
+                    'tenor_months' => 12,
+                    'purpose' => 'Kebutuhan konsumtif',
+                    'interest_rate' => 1.25,
+                    'status' => $status,
+                    'outstanding' => 0,
+                    'applied_at' => now()->subDays(10),
+                ],
+            );
+
+            if ($status === 'Diajukan') {
+                continue;
+            }
+
+            LoanVerification::query()->firstOrCreate(
+                ['loan_id' => $loan->id],
+                ['officer_id' => $officer->id, 'decision' => 'Diteruskan', 'reason' => null],
+            );
+
+            if ($status === 'Verifikasi') {
+                continue;
+            }
+
+            $collateralValue = round($amount / 0.8, 2);
+
+            $analysis = LoanAnalysis::query()->firstOrCreate(
+                ['loan_id' => $loan->id],
+                [
+                    'analyst_id' => $analyst->id,
+                    'collectibility_ok' => true,
+                    'employment_ok' => true,
+                    'income_ok' => true,
+                    'credit_history_ok' => true,
+                    'credit_score' => 100,
+                    'score_grade' => 'A',
+                    'scoring_detail' => [
+                        'collectibility' => ['weight' => 30, 'achieved' => 30],
+                        'employment' => ['weight' => 20, 'achieved' => 20],
+                        'income' => ['weight' => 30, 'achieved' => 30],
+                        'credit_history' => ['weight' => 20, 'achieved' => 20],
+                    ],
+                    'collateral_value' => $collateralValue,
+                    'ltv_ratio' => 80,
+                    'collateral_ok' => true,
+                    'survey_result' => 'Survei demo selesai.',
+                    'collateral' => 'Deposito',
+                    'recommendation' => 'Layak',
+                ],
+            );
+
+            LoanCollateral::query()->firstOrCreate(
+                ['loan_id' => $loan->id, 'type' => 'Deposito', 'description' => 'Deposito berjangka'],
+                [
+                    'loan_analysis_id' => $analysis->id,
+                    'owner_name' => $customer->name,
+                    'document_number' => 'DEP-'.str_pad((string) $loan->id, 5, '0', STR_PAD_LEFT),
+                    'market_value' => $collateralValue,
+                    'appraisal_value' => $collateralValue,
+                    'appraised_by' => 'Penilai Internal',
+                    'appraised_at' => now()->subDays(3),
+                ],
+            );
+
+            foreach ([
+                ['Diajukan' => ['Pengajuan diterima', 'Pengajuan kredit #'.$loan->id.' telah diterima.']],
+                ['Verifikasi' => ['Verifikasi selesai', 'Pengajuan kredit #'.$loan->id.' diteruskan ke analis.']],
+                ['Analisis' => ['Analisis selesai', 'Pengajuan kredit #'.$loan->id.' telah dianalisis: Layak.']],
+                ['Disetujui' => ['Pengajuan disetujui', 'Pengajuan kredit #'.$loan->id.' telah disetujui.']],
+            ] as $stageStatus => [$title, $message]) {
+                $stageOrder = ['Diajukan' => 0, 'Verifikasi' => 1, 'Analisis' => 2, 'Disetujui' => 3];
+                if ($stageOrder[$stageStatus] > $stageOrder[$status]) {
+                    continue;
+                }
+
+                LoanNotification::query()->firstOrCreate(
+                    ['loan_id' => $loan->id, 'status' => $stageStatus, 'title' => $title],
+                    ['customer_id' => $customer->id, 'message' => $message, 'created_at' => now()->subDays(10 - $stageOrder[$stageStatus])],
+                );
+            }
+
+            if ($status === 'Analisis') {
+                continue;
+            }
+
+            LoanApproval::query()->firstOrCreate(
+                ['loan_id' => $loan->id, 'approver_id' => $approver->id],
+                ['level' => 1, 'decision' => 'Setuju'],
+            );
+
+            $loan->update(['approved_at' => now()->subDays(2)]);
         }
     }
 }

@@ -2,3 +2,40 @@
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';
+
+@layer base {
+    html.fi,
+    :root {
+        color-scheme: light;
+    }
+
+    html.fi {
+        font-variant-numeric: tabular-nums;
+    }
+
+    .fi-body {
+        background-color: #f6f8fb;
+    }
+}
+
+@layer components {
+    .fi-body .fi-sidebar {
+        background-color: #ffffff;
+        border-inline-end: 1px solid #dce4ef;
+    }
+
+    .fi-body .fi-sidebar.fi-sidebar-open {
+        box-shadow: none;
+    }
+
+    .fi-section:not(.fi-section-not-contained),
+    .fi-wi-stats-overview-stat,
+    .fi-simple-main {
+        border-radius: 0.5rem;
+        box-shadow: 0 0 0 1px #dce4ef, 0 1px 2px rgb(15 23 42 / 0.04);
+    }
+
+    .fi-page-header-heading {
+        letter-spacing: -0.02em;
+    }
+}

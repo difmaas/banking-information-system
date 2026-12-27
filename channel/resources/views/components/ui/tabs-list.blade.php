@@ -3,7 +3,7 @@
 
 @php
     $variants = [
-        'segmented' => 'bg-muted h-9 w-fit justify-center rounded-lg p-[3px]',
+        'segmented' => 'bg-muted border-foreground h-10 w-fit justify-center gap-1 rounded-full border-[1.5px] p-1',
         'underline' => 'w-full justify-start gap-4 border-b',
         'pills' => 'w-fit justify-center gap-1',
     ];

@@ -42,6 +42,36 @@ class InternalDomainApiTest extends TestCase
             ->assertJsonPath('channel_user_id', 1);
     }
 
+    public function test_customer_identity_can_be_updated_from_channel(): void
+    {
+        $this->signedRequest('PUT', '/api/internal/v1/customers/1', [
+            'name' => 'Nasabah Sinkron',
+            'email' => 'sinkron@bis.test',
+        ])
+            ->assertOk()
+            ->assertJsonPath('name', 'Nasabah Sinkron')
+            ->assertJsonPath('email', 'sinkron@bis.test');
+
+        $this->assertDatabaseHas('customers', [
+            'channel_user_id' => 1,
+            'name' => 'Nasabah Sinkron',
+            'email' => 'sinkron@bis.test',
+        ]);
+    }
+
+    public function test_customer_identity_email_must_stay_unique(): void
+    {
+        app(CisService::class)->createCustomer(50, [
+            'nik' => '3204500000000050',
+            'name' => 'Nasabah Lain',
+            'email' => 'lain@bis.test',
+        ]);
+
+        $this->signedRequest('PUT', '/api/internal/v1/customers/1', [
+            'email' => 'lain@bis.test',
+        ])->assertUnprocessable();
+    }
+
     public function test_loan_products_and_customer_loans_are_exposed(): void
     {
         $this->signedRequest('GET', '/api/internal/v1/loan-products')
@@ -50,7 +80,7 @@ class InternalDomainApiTest extends TestCase
 
         $this->signedRequest('GET', '/api/internal/v1/customers/1/loans')
             ->assertOk()
-            ->assertJsonPath('0.status', 'Aktif');
+            ->assertJsonFragment(['status' => 'Aktif']);
     }
 
     public function test_write_endpoint_is_idempotent(): void
@@ -82,9 +112,10 @@ class InternalDomainApiTest extends TestCase
         ]);
 
         $loanId = $created['id'];
-        $analyst = User::factory()->create();
-        $officer = User::factory()->create();
-        $approver = User::factory()->create();
+        $officer = User::query()->where('email', 'staf@bis.test')->firstOrFail();
+        $analyst = User::query()->where('email', 'analis@bis.test')->firstOrFail();
+        $approver = User::query()->where('email', 'komite@bis.test')->firstOrFail();
+        $teller = User::query()->where('email', 'teller@bis.test')->firstOrFail();
 
         $service->verify($loanId, $officer->id, 'Diteruskan', null);
 
@@ -100,9 +131,9 @@ class InternalDomainApiTest extends TestCase
         $service->recordAkad($loanId, [
             'signer_name' => 'Nasabah Demo',
             'signed_at' => now()->toDateTimeString(),
-        ]);
+        ], $teller->id);
 
-        $disbursed = $service->disburse($loanId);
+        $disbursed = $service->disburse($loanId, $teller->id);
         $this->assertSame('Aktif', $disbursed['status']);
 
         $loan = Loan::query()->findOrFail($loanId);
@@ -163,6 +194,96 @@ class InternalDomainApiTest extends TestCase
             ->assertJsonPath('total_payment', 11499999.96);
     }
 
+    public function test_write_requires_idempotency_key(): void
+    {
+        $this->signedRequest('POST', '/api/internal/v1/customers', [
+            'channel_user_id' => 98,
+            'nik' => '3204987654321098',
+            'name' => 'Tanpa Idempotency Key',
+            'email' => 'tanpa-key@example.com',
+        ], ['HTTP_IDEMPOTENCY_KEY' => ''])
+            ->assertStatus(400)
+            ->assertJsonPath('message', 'Idempotency-Key header is required.');
+    }
+
+    public function test_idempotency_key_is_scoped_per_actor(): void
+    {
+        $payload = [
+            'channel_user_id' => 97,
+            'nik' => '3204976543211097',
+            'name' => 'Cross Actor Demo',
+            'email' => 'cross-actor@example.com',
+        ];
+        $key = (string) Str::uuid();
+
+        $first = $this->signedRequest('POST', '/api/internal/v1/customers', $payload, [
+            'HTTP_IDEMPOTENCY_KEY' => $key,
+            'HTTP_X_ACTOR_ID' => '11',
+        ]);
+        $second = $this->signedRequest('POST', '/api/internal/v1/customers', [
+            'channel_user_id' => 96,
+            'nik' => '3204965432101096',
+            'name' => 'Cross Actor Dua',
+            'email' => 'cross-actor-dua@example.com',
+        ], [
+            'HTTP_IDEMPOTENCY_KEY' => $key,
+            'HTTP_X_ACTOR_ID' => '12',
+        ]);
+
+        $first->assertCreated();
+        $second->assertCreated();
+
+        $this->assertNull($second->headers->get('Idempotent-Replay'));
+        $this->assertNotSame($first->json('id'), $second->json('id'));
+    }
+
+    public function test_service_nonce_cannot_be_replayed(): void
+    {
+        $path = '/api/internal/v1/modules';
+        $timestamp = (string) now()->timestamp;
+        $nonce = (string) Str::uuid();
+        $signature = hash_hmac('sha256', 'GET|'.$path.'|'.$timestamp.'|'.$nonce.'|', 'test-secret');
+        $headers = [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_SERVICE_TOKEN' => 'test-token',
+            'HTTP_X_TIMESTAMP' => $timestamp,
+            'HTTP_X_NONCE' => $nonce,
+            'HTTP_X_SIGNATURE' => $signature,
+        ];
+
+        $this->call('GET', $path, [], [], [], $headers)->assertOk();
+        $this->call('GET', $path, [], [], [], $headers)
+            ->assertUnauthorized()
+            ->assertJsonPath('message', 'Replayed request nonce.');
+    }
+
+    public function test_loan_purpose_and_customer_employment_fields_are_exposed(): void
+    {
+        $profile = $this->signedRequest('PUT', '/api/internal/v1/customers/1', [
+            'work_duration' => 5,
+            'monthly_expense' => 2100000,
+        ])->assertOk();
+
+        $this->assertSame(5, $profile->json('work_duration'));
+        $this->assertEquals(2100000.0, (float) $profile->json('monthly_expense'));
+
+        $created = $this->signedRequest('POST', '/api/internal/v1/customers/1/loans', [
+            'product_id' => 1,
+            'amount' => 5000000,
+            'tenor_months' => 6,
+            'purpose' => 'Renovasi rumah',
+        ])->assertCreated()->assertJsonPath('purpose', 'Renovasi rumah');
+
+        $this->signedRequest('GET', '/api/internal/v1/customers/1/loans/'.$created->json('id'))
+            ->assertOk()
+            ->assertJsonPath('purpose', 'Renovasi rumah')
+            ->assertJsonPath('timeline.0.key', 'diajukan')
+            ->assertJsonPath('timeline.0.state', 'done')
+            ->assertJsonPath('timeline.1.state', 'current')
+            ->assertJsonPath('rejection_reason', null);
+    }
+
     public function test_create_loan_requires_all_required_documents(): void
     {
         app(CisService::class)->createCustomer(99, [
@@ -189,14 +310,18 @@ class InternalDomainApiTest extends TestCase
     {
         $body = $payload === [] ? '' : json_encode($payload, JSON_THROW_ON_ERROR);
         $timestamp = (string) now()->timestamp;
-        $signature = hash_hmac('sha256', $method.'|'.$path.'|'.$timestamp.'|'.$body, 'test-secret');
+        $nonce = (string) Str::uuid();
+        $signature = hash_hmac('sha256', $method.'|'.$path.'|'.$timestamp.'|'.$nonce.'|'.$body, 'test-secret');
 
         $headers = array_merge([
             'CONTENT_TYPE' => 'application/json',
             'HTTP_ACCEPT' => 'application/json',
             'HTTP_X_SERVICE_TOKEN' => 'test-token',
             'HTTP_X_TIMESTAMP' => $timestamp,
+            'HTTP_X_NONCE' => $nonce,
             'HTTP_X_SIGNATURE' => $signature,
+            'HTTP_X_ACTOR_ID' => '1',
+            'HTTP_IDEMPOTENCY_KEY' => (string) Str::uuid(),
         ], $extraHeaders);
 
         return $this->call($method, $path, [], [], [], $headers, $body);

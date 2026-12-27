@@ -3,7 +3,7 @@
 @php
     $variants = [
         'default' => 'bg-transparent',
-        'icon' => "bg-muted text-foreground flex size-10 shrink-0 items-center justify-center rounded-lg [&_svg:not([class*='size-'])]:size-6",
+        'icon' => "bg-brand-lime text-foreground flex size-12 shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-foreground shadow-sm [&_svg:not([class*='size-'])]:size-6",
     ];
 @endphp
 

@@ -15,6 +15,8 @@ class AuditLog extends Model
         'subject_type',
         'subject_id',
         'meta',
+        'previous_hash',
+        'hash',
         'created_at',
     ];
 
@@ -22,6 +24,17 @@ class AuditLog extends Model
         'meta' => 'array',
         'created_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::updating(function (): never {
+            throw new \LogicException('Audit log bersifat append-only dan tidak dapat diubah.');
+        });
+
+        static::deleting(function (): never {
+            throw new \LogicException('Audit log bersifat append-only dan tidak dapat dihapus.');
+        });
+    }
 
     public function user(): BelongsTo
     {

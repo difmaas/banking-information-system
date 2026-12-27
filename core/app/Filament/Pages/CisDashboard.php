@@ -20,4 +20,9 @@ class CisDashboard extends Page
     protected static bool $shouldRegisterNavigation = false;
 
     protected string $view = 'filament.pages.cis-dashboard';
+
+    public static function canAccess(): bool
+    {
+        return false;
+    }
 }

@@ -120,7 +120,7 @@
                 x-transition:enter-end="opacity-100 translate-y-0"
                 data-slot="sonner-toast"
                 :data-type="t.type"
-                class="bg-background text-foreground absolute inset-x-0 {{ $anchor }} {{ $origin }} flex w-full items-start gap-3 rounded-md border p-4 shadow-lg transition-all duration-300 ease-out data-[type=success]:border-emerald-500/40 data-[type=error]:border-destructive/50 data-[type=warning]:border-amber-500/40 data-[type=info]:border-sky-500/40"
+                class="bg-card text-foreground border-foreground absolute inset-x-0 {{ $anchor }} {{ $origin }} flex w-full items-start gap-3 rounded-2xl border-[1.5px] p-4 shadow-lg transition-all duration-300 ease-out data-[type=success]:border-emerald-500/40 data-[type=error]:border-destructive/50 data-[type=warning]:border-amber-500/40 data-[type=info]:border-sky-500/40"
             >
                 <template x-if="t.type === 'success'"
                     ><x-lucide-circle-check class="mt-0.5 size-4 shrink-0 text-emerald-500"
@@ -148,7 +148,7 @@
                             t.action.onClick && t.action.onClick();
                             remove(t.id);
                         "
-                        class="border-input hover:bg-accent shrink-0 self-center rounded-md border px-2.5 py-1 text-xs font-medium transition-colors"
+                        class="border-foreground bg-card hover:bg-accent shrink-0 self-center rounded-full border-[1.5px] px-2.5 py-1 text-xs font-bold transition-colors"
                         x-text="t.action.label"
                     ></button>
                 </template>

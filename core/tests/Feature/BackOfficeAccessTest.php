@@ -3,12 +3,22 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Approval;
+use App\Filament\Pages\Payment as PaymentPage;
+use App\Filament\Pages\PaymentReceipt;
 use App\Filament\Pages\VerifyLoan;
+use App\Filament\Resources\Permissions\Pages\CreatePermission;
+use App\Filament\Resources\Roles\Pages\CreateRole;
+use App\Filament\Resources\Roles\RoleResource;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Modules\Lns\Models\Loan;
+use App\Modules\Lns\Models\Payment;
 use App\Modules\Lns\Services\LnsService;
+use Filament\Enums\ThemeMode;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -28,11 +38,30 @@ class BackOfficeAccessTest extends TestCase
         $this->assertTrue($staf->hasPermissionTo('lns.verify'));
         $this->assertFalse($staf->hasPermissionTo('lns.approve'));
         $this->assertTrue($komite->hasPermissionTo('lns.approve'));
+        $this->assertTrue($komite->hasPermissionTo('cis.view'));
         $this->assertTrue($teller->hasPermissionTo('lns.disburse'));
         $this->assertTrue($teller->hasPermissionTo('lns.payment'));
         $this->assertFalse($admin->hasPermissionTo('lns.approve'));
         $this->assertFalse($admin->hasPermissionTo('lns.disburse'));
         $this->assertTrue($admin->hasPermissionTo('parameters.manage'));
+    }
+
+    public function test_backoffice_is_light_only(): void
+    {
+        $panel = Filament::getPanel('admin');
+
+        $this->assertFalse($panel->hasDarkMode());
+        $this->assertFalse($panel->hasThemeSwitcher());
+        $this->assertSame(ThemeMode::Light, $panel->getDefaultThemeMode());
+
+        $staf = User::query()->where('email', 'staf@bis.test')->firstOrFail();
+
+        $this->actingAs($staf)
+            ->get('/admin')
+            ->assertOk()
+            ->assertSee("localStorage.setItem('filament:theme:mode', 'light')", false)
+            ->assertDontSee('loadDarkMode', false)
+            ->assertDontSee('class="dark"', false);
     }
 
     public function test_workflow_pages_are_role_gated(): void
@@ -68,6 +97,10 @@ class BackOfficeAccessTest extends TestCase
             ['/admin/loans', 'staf@bis.test'],
             ['/admin/journals', 'komite@bis.test'],
             ['/admin/audit-trail', 'admin@bis.test'],
+            ['/admin/roles', 'admin@bis.test'],
+            ['/admin/roles/create', 'admin@bis.test'],
+            ['/admin/permissions', 'admin@bis.test'],
+            ['/admin/permissions/create', 'admin@bis.test'],
         ];
 
         foreach ($pages as [$uri, $email]) {
@@ -81,9 +114,111 @@ class BackOfficeAccessTest extends TestCase
         }
     }
 
+    public function test_teller_can_open_payment_receipt(): void
+    {
+        $teller = User::query()->where('email', 'teller@bis.test')->firstOrFail();
+        $payment = Payment::query()->firstOrFail();
+
+        $this->actingAs($teller)
+            ->get(PaymentReceipt::getUrl(['payment' => $payment->id]))
+            ->assertOk()
+            ->assertSee($payment->reference);
+    }
+
+    public function test_staff_cannot_open_payment_receipt(): void
+    {
+        $staff = User::query()->where('email', 'staf@bis.test')->firstOrFail();
+        $payment = Payment::query()->firstOrFail();
+
+        $this->actingAs($staff)
+            ->get(PaymentReceipt::getUrl(['payment' => $payment->id]))
+            ->assertForbidden();
+    }
+
+    public function test_komite_can_view_customer_registration_data_and_analysis(): void
+    {
+        $komite = User::query()->where('email', 'komite@bis.test')->firstOrFail();
+        $loan = Loan::query()->where('status', 'Analisis')->firstOrFail();
+
+        $this->actingAs($komite)
+            ->get('/admin/customers')
+            ->assertOk();
+
+        $this->actingAs($komite)
+            ->get('/admin/loans/'.$loan->id)
+            ->assertOk()
+            ->assertSee('Rekomendasi Sistem')
+            ->assertSee('Layak')
+            ->assertSee('Survei demo selesai.')
+            ->assertSee('Deposito');
+    }
+
+    public function test_approval_page_exposes_analysis_details(): void
+    {
+        $komite = User::query()->where('email', 'komite@bis.test')->firstOrFail();
+
+        $this->actingAs($komite);
+
+        Livewire::test(Approval::class)
+            ->assertSee('Rekomendasi Sistem')
+            ->assertSee('Lihat Analisis')
+            ->assertSee('Layak');
+    }
+
+    public function test_teller_can_pay_selected_installment_bill(): void
+    {
+        $teller = User::query()->where('email', 'teller@bis.test')->firstOrFail();
+        $loan = Loan::query()->where('status', 'Aktif')->firstOrFail();
+        $installment = $loan->installments()->where('status', 'Belum Lunas')->orderBy('number')->firstOrFail();
+
+        $this->actingAs($teller);
+
+        Livewire::test(PaymentPage::class)
+            ->callTableAction('pay', $loan, [
+                'installment_id' => $installment->id,
+                'amount' => (float) $installment->amount,
+                'reference' => 'PAY-UI-TEST',
+            ]);
+
+        $this->assertTrue(Payment::query()->where('reference', 'PAY-UI-TEST')->exists());
+        $this->assertSame('Lunas', $installment->refresh()->status);
+    }
+
+    public function test_admin_can_create_roles_and_permissions(): void
+    {
+        $admin = User::query()->where('email', 'admin@bis.test')->firstOrFail();
+        $permission = Permission::query()->where('name', 'cis.view')->firstOrFail();
+
+        $this->actingAs($admin);
+
+        Livewire::test(CreateRole::class)
+            ->fillForm([
+                'name' => 'Auditor',
+                'guard_name' => 'web',
+                'permissions' => [$permission->id],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $role = Role::findByName('Auditor', 'web');
+        $this->assertTrue($role->hasPermissionTo('cis.view'));
+        $this->assertTrue(RoleResource::canDelete($role));
+        $this->assertFalse(RoleResource::canDelete(Role::findByName('Admin', 'web')));
+
+        Livewire::test(CreatePermission::class)
+            ->fillForm([
+                'name' => 'audit.export',
+                'guard_name' => 'web',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertTrue(Permission::query()->where('name', 'audit.export')->exists());
+    }
+
     public function test_workflow_actions_write_audit_logs(): void
     {
-        $officer = User::factory()->create();
+        $officer = User::query()->where('email', 'staf@bis.test')->firstOrFail();
         $lns = app(LnsService::class);
 
         $loan = $lns->createLoan(1, [

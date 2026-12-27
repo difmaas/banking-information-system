@@ -24,7 +24,14 @@ class CustomerInfolist
                     ->columnSpanFull(),
                 TextEntry::make('occupation')
                     ->placeholder('-'),
+                TextEntry::make('work_duration')
+                    ->label('Lama Bekerja (tahun)')
+                    ->numeric()
+                    ->placeholder('-'),
                 TextEntry::make('monthly_income')
+                    ->numeric()
+                    ->placeholder('-'),
+                TextEntry::make('monthly_expense')
                     ->numeric()
                     ->placeholder('-'),
                 TextEntry::make('collectibility'),

@@ -4,56 +4,57 @@
 @source '../views';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
-
-    --color-brand-50: #f0fdfa;
-    --color-brand-100: #ccfbf1;
-    --color-brand-200: #99f6e4;
-    --color-brand-300: #5eead4;
-    --color-brand-400: #2dd4bf;
-    --color-brand-500: #14b8a6;
-    --color-brand-600: #0d9488;
-    --color-brand-700: #0f766e;
-    --color-brand-800: #115e59;
-    --color-brand-900: #134e4a;
-    --color-brand-950: #042f2e;
-
-    --color-zinc-50: #fafafa;
-    --color-zinc-100: #f5f5f5;
-    --color-zinc-200: #e5e5e5;
-    --color-zinc-300: #d4d4d4;
-    --color-zinc-400: #a3a3a3;
-    --color-zinc-500: #737373;
-    --color-zinc-600: #525252;
-    --color-zinc-700: #404040;
-    --color-zinc-800: #262626;
-    --color-zinc-900: #171717;
-    --color-zinc-950: #0a0a0a;
-
-    --color-accent: var(--color-brand-700);
-    --color-accent-content: var(--color-brand-700);
-    --color-accent-foreground: var(--color-white);
-}
-
-@layer theme {
-    .dark {
-        --color-accent: var(--color-brand-400);
-        --color-accent-content: var(--color-brand-300);
-        --color-accent-foreground: var(--color-brand-950);
-    }
+    --color-brand-ink: #0b0f19;
+    --color-brand-paper: #f7f6f2;
+    --color-brand-lime: #c8f169;
+    --color-brand-lime-tint: #eefbd0;
+    --color-brand-sky: #9ad9f7;
+    --color-brand-sky-tint: #e3f4fd;
+    --color-brand-pink: #f472b6;
+    --color-brand-pink-tint: #fce7f3;
+    --color-brand-blue: #2563eb;
+    --color-brand-blue-tint: #dbeafe;
 }
 
 :root {
-    --primary: oklch(0.58 0.11 185);
-    --primary-foreground: oklch(0.99 0 0);
-}
+    color-scheme: light;
 
-.dark {
-    --primary: oklch(0.72 0.12 185);
-    --primary-foreground: oklch(0.2 0.05 190);
+    --radius: 1.25rem;
+    --background: #f7f6f2;
+    --foreground: #0b0f19;
+    --card: #ffffff;
+    --card-foreground: #0b0f19;
+    --popover: #ffffff;
+    --popover-foreground: #0b0f19;
+    --primary: #0b0f19;
+    --primary-foreground: #ffffff;
+    --secondary: #f1f0ea;
+    --secondary-foreground: #0b0f19;
+    --muted: #f1f0ea;
+    --muted-foreground: #5b6472;
+    --accent: #eefbd0;
+    --accent-foreground: #0b0f19;
+    --destructive: #dc2626;
+    --destructive-foreground: #ffffff;
+    --success: #15803d;
+    --success-foreground: #ffffff;
+    --warning: #b45309;
+    --warning-foreground: #ffffff;
+    --info: #0369a1;
+    --info-foreground: #ffffff;
+    --border: #e4e2da;
+    --input: #d5d2c7;
+    --ring: #0b0f19;
+
+    --shadow-2xs: 1px 1px 0 0 #0b0f19;
+    --shadow-xs: 2px 2px 0 0 #0b0f19;
+    --shadow-sm: 2px 2px 0 0 #0b0f19;
+    --shadow: 3px 3px 0 0 #0b0f19;
+    --shadow-md: 3px 3px 0 0 #0b0f19;
+    --shadow-lg: 4px 4px 0 0 #0b0f19;
+    --shadow-xl: 5px 5px 0 0 #0b0f19;
+    --shadow-2xl: 6px 6px 0 0 #0b0f19;
 }
 
 @layer base {
@@ -66,29 +67,67 @@
     ::before,
     ::backdrop,
     ::file-selector-button {
-        border-color: var(--color-gray-200, currentColor);
+        border-color: var(--border);
+    }
+
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        font-variant-numeric: tabular-nums;
+    }
+
+    ::selection {
+        background: #c8f169;
+        color: #0b0f19;
     }
 }
 
 @layer components {
-    .portal-card {
-        @apply rounded-3xl border border-zinc-200/80 bg-white shadow-sm shadow-zinc-950/5 dark:border-zinc-800 dark:bg-zinc-900;
+    .portal-panel {
+        @apply rounded-3xl border-[1.5px] border-foreground bg-card shadow;
     }
 
-    .portal-card-muted {
-        @apply rounded-2xl border border-zinc-200/70 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/60;
+    .portal-section-title {
+        @apply text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl;
     }
 
-    .portal-hero {
-        @apply relative overflow-hidden rounded-3xl bg-linear-to-br from-brand-800 via-brand-700 to-brand-500 p-6 text-white shadow-lg shadow-brand-950/20 sm:p-8;
-    }
-
-    .portal-grid {
-        @apply grid gap-4 sm:gap-5;
+    .portal-label {
+        @apply text-[11px] font-bold tracking-[0.14em] text-muted-foreground uppercase;
     }
 
     .portal-eyebrow {
-        @apply text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400;
+        @apply inline-flex items-center gap-2 rounded-full border border-foreground bg-card px-3 py-1 text-[11px] font-bold tracking-[0.12em] text-foreground uppercase shadow-sm;
+    }
+
+    .portal-hero {
+        @apply relative overflow-hidden rounded-3xl border-[1.5px] border-foreground text-white shadow;
+        background-image: linear-gradient(135deg, #0b0f19 0%, #1e293b 100%);
+    }
+
+    .brutal-press {
+        @apply transition-all duration-150 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none;
+    }
+
+    .blat-select {
+        @apply rounded-2xl border-[1.5px] border-input bg-card px-4 text-sm shadow-none;
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%230b0f19' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+    }
+
+    .blat-select:focus-visible {
+        border-color: var(--foreground);
+    }
+
+    .blat-checkbox,
+    .blat-radio {
+        border-width: 1.5px;
+        border-color: var(--foreground);
+        box-shadow: none;
+    }
+
+    .blat-checkbox {
+        border-radius: 0.375rem;
     }
 }
 

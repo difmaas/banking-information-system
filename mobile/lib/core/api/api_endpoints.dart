@@ -1,14 +1,23 @@
-/// Centralized API endpoint paths.
-///
-/// Keeping endpoint strings in one place avoids typos and makes API changes
-/// easier to maintain.
+/// Centralized API endpoint paths for the channel middleware (/api/v1).
 class ApiEndpoints {
   const ApiEndpoints._();
 
   static const String login = '/auth/login';
   static const String register = '/auth/register';
+  static const String logout = '/auth/logout';
+  static const String me = '/auth/me';
+
   static const String profile = '/me/profile';
-  static const String loans = '/me/loans';
-  static const String installments = '/me/installments';
-  static const String payments = '/me/payments';
+  static const String documents = '/me/documents';
+  static const String documentRequirements = '/me/documents/requirements';
+  static const String creditHistory = '/me/credit-history';
+
+  static const String products = '/products';
+  static const String loans = '/loans';
+
+  static String loan(int id) => '/loans/$id';
+
+  static String installments(int loanId) => '/loans/$loanId/installments';
+
+  static String payments(int loanId) => '/loans/$loanId/payments';
 }

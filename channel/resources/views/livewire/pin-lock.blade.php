@@ -18,14 +18,14 @@
     "
 >
     @if ($locked)
-        <div class="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-            <x-ui.card class="w-full max-w-sm p-6">
+        <div class="bg-foreground/60 fixed inset-0 z-[200] flex items-center justify-center p-4 backdrop-blur-sm">
+            <x-ui.card class="w-full max-w-sm p-6 sm:p-7">
                 <div class="flex items-center gap-3">
-                    <span class="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <span class="flex size-11 shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-foreground bg-brand-lime text-foreground">
                         <x-lucide-lock class="size-5" />
                     </span>
                     <div>
-                        <h2 class="text-lg font-semibold">{{ __('Sesi Terkunci') }}</h2>
+                        <h2 class="text-lg font-extrabold">{{ __('Sesi Terkunci') }}</h2>
                         <p class="text-sm text-muted-foreground">{{ __('Masukkan PIN untuk melanjutkan.') }}</p>
                     </div>
                 </div>

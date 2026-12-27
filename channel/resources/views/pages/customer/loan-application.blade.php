@@ -19,6 +19,8 @@ new #[Title('Ajukan Kredit')] class extends Component
 
     public string $tenor_months = '12';
 
+    public string $purpose = '';
+
     public array $simulation = [];
 
     public bool $needsPin = false;
@@ -58,6 +60,7 @@ new #[Title('Ajukan Kredit')] class extends Component
             'product_id' => ['required', 'integer', 'min:1'],
             'amount' => ['required', 'numeric', 'min:1'],
             'tenor_months' => ['required', 'integer', 'min:1'],
+            'purpose' => ['required', 'string', 'max:255'],
         ]);
 
         if ($this->missingDocuments() !== []) {
@@ -100,6 +103,7 @@ new #[Title('Ajukan Kredit')] class extends Component
             'product_id' => $this->product_id,
             'amount' => (float) $this->amount,
             'tenor_months' => (int) $this->tenor_months,
+            'purpose' => $this->purpose,
         ]);
 
         $this->dispatch('toast', type: 'success', description: 'Pengajuan kredit berhasil dibuat.');
@@ -120,14 +124,22 @@ new #[Title('Ajukan Kredit')] class extends Component
 
 <section class="space-y-6">
     <div>
-        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">{{ __('Kredit') }}</p>
-        <h2 class="mt-1 text-2xl font-semibold tracking-tight">{{ __('Ajukan Kredit') }}</h2>
+        <p class="portal-label">{{ __('Pengajuan Kredit') }}</p>
+        <h1 class="portal-section-title mt-1">{{ __('Ajukan Kredit') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">{{ __('Pilih produk, nominal, dan tenor, lalu lihat simulasi angsuran sebelum mengirim pengajuan.') }}</p>
     </div>
 
     <div class="grid gap-5 lg:grid-cols-5">
         <x-ui.card class="p-5 sm:p-6 lg:col-span-3">
-            <h3 class="text-base font-semibold">{{ __('Detail Pengajuan') }}</h3>
+            <div class="flex items-center gap-3">
+                <span class="flex size-11 shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-foreground bg-brand-lime text-foreground">
+                    <x-lucide-file-text class="size-5" />
+                </span>
+                <div>
+                    <h3 class="text-base font-extrabold">{{ __('Detail Pengajuan') }}</h3>
+                    <p class="mt-0.5 text-xs font-medium text-muted-foreground">{{ __('Lengkapi data pinjaman yang Anda butuhkan.') }}</p>
+                </div>
+            </div>
 
             <form wire:submit="submit" class="mt-5 space-y-4">
                 <x-ui.field>
@@ -154,6 +166,12 @@ new #[Title('Ajukan Kredit')] class extends Component
                     </x-ui.field>
                 </div>
 
+                <x-ui.field>
+                    <x-ui.field-label for="purpose">{{ __('Tujuan Pengajuan') }}</x-ui.field-label>
+                    <x-ui.input id="purpose" wire:model="purpose" type="text" maxlength="255" required placeholder="Contoh: Modal usaha, renovasi rumah" />
+                    <x-ui.field-error :messages="$errors->get('purpose')" />
+                </x-ui.field>
+
                 <div class="flex flex-wrap items-center gap-2 pt-1">
                     <x-ui.button type="button" wire:click="simulate" variant="outline">
                         <x-lucide-calculator class="size-4" />
@@ -168,28 +186,38 @@ new #[Title('Ajukan Kredit')] class extends Component
 
         <div class="space-y-5 lg:col-span-2">
             <x-ui.card class="p-5 sm:p-6">
-                <h3 class="text-base font-semibold">{{ __('Simulasi Angsuran') }}</h3>
+                <div class="flex items-center gap-3">
+                    <span class="flex size-11 shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-foreground bg-brand-pink text-foreground">
+                        <x-lucide-calculator class="size-5" />
+                    </span>
+                    <div>
+                        <h3 class="text-base font-extrabold">{{ __('Simulasi Angsuran') }}</h3>
+                        <p class="mt-0.5 text-xs font-medium text-muted-foreground">{{ __('Estimasi sebelum pengajuan') }}</p>
+                    </div>
+                </div>
 
                 @if ($simulation !== [])
-                    <p class="mt-4 text-2xl font-semibold">
-                        Rp {{ number_format((float) $simulation['monthly_installment']) }}
-                        <span class="text-sm font-normal text-muted-foreground">/ {{ __('bulan') }}</span>
-                    </p>
+                    <div class="mt-4 rounded-2xl border-[1.5px] border-foreground bg-brand-lime p-4 text-foreground shadow-sm">
+                        <p class="portal-label text-foreground/60">{{ __('Angsuran per bulan') }}</p>
+                        <p class="mt-1 text-3xl font-extrabold tracking-tight">
+                            Rp {{ number_format((float) $simulation['monthly_installment']) }}
+                        </p>
+                        <p class="mt-1 text-xs font-semibold text-foreground/60">{{ __('selama :tenor bulan', ['tenor' => $tenor_months]) }}</p>
+                    </div>
 
-                    <dl class="mt-4 space-y-3 text-sm">
-                        <div class="flex items-center justify-between">
+                    <dl class="mt-4 space-y-2.5 text-sm">
+                        <div class="flex items-center justify-between gap-3 rounded-xl border-[1.5px] border-foreground/15 bg-muted/60 px-4 py-3">
                             <dt class="text-muted-foreground">{{ __('Total bunga') }}</dt>
-                            <dd class="font-medium">Rp {{ number_format((float) $simulation['total_interest']) }}</dd>
+                            <dd class="font-bold">Rp {{ number_format((float) $simulation['total_interest']) }}</dd>
                         </div>
-                        <div class="flex items-center justify-between">
+                        <div class="flex items-center justify-between gap-3 rounded-xl border-[1.5px] border-foreground/15 bg-muted/60 px-4 py-3">
                             <dt class="text-muted-foreground">{{ __('Total pembayaran') }}</dt>
-                            <dd class="font-medium">Rp {{ number_format((float) $simulation['total_payment']) }}</dd>
+                            <dd class="font-bold">Rp {{ number_format((float) $simulation['total_payment']) }}</dd>
                         </div>
                     </dl>
                 @else
                     <x-ui.empty class="mt-4">
                         <x-ui.empty-header>
-                            <x-lucide-calculator class="size-6 text-muted-foreground" />
                             <x-ui.empty-title>{{ __('Belum ada simulasi') }}</x-ui.empty-title>
                             <x-ui.empty-description>{{ __('Isi nominal dan tenor, lalu klik Hitung Simulasi.') }}</x-ui.empty-description>
                         </x-ui.empty-header>
@@ -201,7 +229,7 @@ new #[Title('Ajukan Kredit')] class extends Component
                 <x-ui.alert tone="warning">
                     <x-lucide-circle-alert />
                     <x-ui.alert-description>
-                        <p class="font-semibold">{{ __('Dokumen wajib belum lengkap') }}</p>
+                        <p class="font-bold">{{ __('Dokumen wajib belum lengkap') }}</p>
                         <p class="mt-1">{{ __('Kurang: :docs', ['docs' => implode(', ', $this->missingDocuments())]) }}</p>
                         <x-ui.button href="{{ route('customer.documents') }}" variant="link" size="sm" class="mt-2" wire:navigate>
                             {{ __('Unggah dokumen sekarang') }}
@@ -212,7 +240,7 @@ new #[Title('Ajukan Kredit')] class extends Component
                 <x-ui.alert tone="success">
                     <x-lucide-shield-check />
                     <x-ui.alert-description>
-                        <p class="font-semibold">{{ __('Dokumen lengkap') }}</p>
+                        <p class="font-bold">{{ __('Dokumen lengkap') }}</p>
                         <p class="mt-1">{{ __('Semua dokumen wajib sudah tersedia. Anda dapat mengirim pengajuan.') }}</p>
                     </x-ui.alert-description>
                 </x-ui.alert>
@@ -221,15 +249,15 @@ new #[Title('Ajukan Kredit')] class extends Component
     </div>
 
     @if ($needsPin)
-        <div class="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+        <div class="bg-foreground/60 fixed inset-0 z-[150] flex items-center justify-center p-4 backdrop-blur-sm">
             <x-ui.card class="w-full max-w-sm p-6">
                 <div class="flex items-center gap-3">
-                    <span class="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <span class="flex size-11 shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-foreground bg-brand-lime text-foreground">
                         <x-lucide-lock class="size-5" />
                     </span>
                     <div>
-                        <h3 class="text-lg font-semibold">{{ __('Konfirmasi PIN') }}</h3>
-                        <p class="text-sm text-muted-foreground">{{ __('Masukkan PIN untuk mengirim pengajuan.') }}</p>
+                        <h3 class="text-lg font-extrabold">{{ __('Konfirmasi PIN') }}</h3>
+                        <p class="mt-1 text-sm text-muted-foreground">{{ __('Masukkan PIN untuk mengirim pengajuan.') }}</p>
                     </div>
                 </div>
 

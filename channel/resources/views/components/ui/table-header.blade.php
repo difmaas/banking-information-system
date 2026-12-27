@@ -1,3 +1,3 @@
-<thead data-slot="table-header" {{ $attributes->twMerge('[&_tr]:border-b') }}>
+<thead data-slot="table-header" {{ $attributes->twMerge('bg-muted/70') }}>
     {{ $slot }}
 </thead>

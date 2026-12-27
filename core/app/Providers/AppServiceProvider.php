@@ -4,10 +4,14 @@ namespace App\Providers;
 
 use App\Models\SystemParameter;
 use App\Models\User;
+use App\Modules\Cis\Models\CreditHistory;
 use App\Modules\Cis\Models\Customer;
 use App\Modules\Cis\Models\CustomerDocument;
+use App\Modules\Lns\Models\LoanProduct;
+use App\Observers\CreditHistoryObserver;
 use App\Observers\CustomerDocumentObserver;
 use App\Observers\CustomerObserver;
+use App\Observers\LoanProductObserver;
 use App\Observers\RoleObserver;
 use App\Observers\SystemParameterObserver;
 use App\Observers\UserObserver;
@@ -34,5 +38,7 @@ class AppServiceProvider extends ServiceProvider
         Role::observe(RoleObserver::class);
         Customer::observe(CustomerObserver::class);
         CustomerDocument::observe(CustomerDocumentObserver::class);
+        LoanProduct::observe(LoanProductObserver::class);
+        CreditHistory::observe(CreditHistoryObserver::class);
     }
 }

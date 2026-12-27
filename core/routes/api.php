@@ -44,7 +44,7 @@ Route::prefix('internal/v1')->group(function () {
 
         // Loan Management System - customer-facing endpoints.
         Route::get('/loan-products', [LoanProductController::class, 'index']);
-        Route::post('/loan-simulations', [LoanSimulationController::class, 'simulate']);
+        Route::post('/loan-simulations', [LoanSimulationController::class, 'simulate'])->middleware('idempotency');
         Route::get('/parameters/required-documents', [ParameterController::class, 'requiredDocuments']);
         Route::get('/customers/{customer}/loans', [LoanController::class, 'index'])->whereNumber('customer');
         Route::post('/customers/{customer}/loans', [LoanController::class, 'store'])

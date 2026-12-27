@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
 test('api login returns token', function () {
@@ -20,6 +21,42 @@ test('api login returns token', function () {
             'message',
             'data' => ['user', 'token'],
         ]);
+});
+
+test('api login accepts phone number', function () {
+    $user = User::factory()->create([
+        'phone' => '081234567890',
+        'password' => Hash::make('password'),
+    ]);
+
+    $this->postJson('/api/v1/auth/login', [
+        'email' => $user->phone,
+        'password' => 'password',
+    ])->assertOk()
+        ->assertJsonPath('data.user.id', $user->id);
+});
+
+test('api profile update accepts employment completeness fields', function () {
+    Sanctum::actingAs(User::factory()->create());
+
+    $this->putJson('/api/v1/me/profile', [
+        'phone' => '081234567890',
+        'address' => 'Jl. Contoh No. 1, Medan',
+        'occupation' => 'Karyawan Swasta',
+        'work_duration' => 4,
+        'monthly_income' => 7500000,
+        'monthly_expense' => 2750000,
+    ], ['Idempotency-Key' => (string) Str::uuid()])->assertOk()
+        ->assertJsonPath('data.work_duration', 4)
+        ->assertJsonPath('data.monthly_expense', 2750000);
+});
+
+test('api document requirements are exposed', function () {
+    Sanctum::actingAs(User::factory()->create());
+
+    $this->getJson('/api/v1/me/documents/requirements')
+        ->assertOk()
+        ->assertJsonPath('data', ['ktp', 'kk', 'slip_gaji']);
 });
 
 test('api me requires authentication', function () {
@@ -51,8 +88,6 @@ test('api register creates nasabah and token', function () {
         'nik' => '3204012345678902',
         'phone' => '081234567891',
         'email' => 'baru@example.com',
-        'occupation' => 'Karyawan swasta',
-        'monthly_income' => 7500000,
         'password' => 'password',
         'password_confirmation' => 'password',
         'terms' => '1',

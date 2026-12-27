@@ -68,7 +68,7 @@ class Disbursement extends Page implements HasTable
                             ->rows(2),
                     ])
                     ->action(function (Loan $record, array $data): void {
-                        app(LnsService::class)->recordAkad($record->id, $data);
+                        app(LnsService::class)->recordAkad($record->id, $data, auth()->id());
 
                         Notification::make()->success()->title('Akad tercatat.')->send();
                     }),
@@ -77,7 +77,7 @@ class Disbursement extends Page implements HasTable
                     ->visible(fn (Loan $record): bool => $record->akad !== null)
                     ->requiresConfirmation()
                     ->action(function (Loan $record): void {
-                        app(LnsService::class)->disburse($record->id);
+                        app(LnsService::class)->disburse($record->id, auth()->id());
 
                         Notification::make()->success()->title('Kredit dicairkan.')->send();
                     }),

@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class IdempotencyKey extends Model
 {
+    /**
+     * @var list<string>
+     */
     protected $fillable = [
         'service',
         'key',
@@ -13,9 +16,14 @@ class IdempotencyKey extends Model
         'path',
         'status_code',
         'response',
+        'expires_at',
     ];
 
+    /**
+     * @var array<string, string>
+     */
     protected $casts = [
         'response' => 'array',
+        'expires_at' => 'datetime',
     ];
 }

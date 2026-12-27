@@ -40,6 +40,7 @@ return [
         'service_token' => env('CORE_SERVICE_TOKEN'),
         'hmac_secret' => env('CORE_SERVICE_SECRET'),
         'timestamp_tolerance' => (int) env('CORE_SERVICE_TIMESTAMP_TOLERANCE', 300),
+        'nonce_ttl' => (int) env('CORE_SERVICE_NONCE_TTL', 600),
     ],
 
 ];

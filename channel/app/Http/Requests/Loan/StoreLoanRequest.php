@@ -20,6 +20,7 @@ class StoreLoanRequest extends FormRequest
             'product_id' => ['required', 'integer', 'min:1'],
             'amount' => ['required', 'numeric', 'min:1'],
             'tenor_months' => ['required', 'integer', 'min:1'],
+            'purpose' => ['required', 'string', 'max:255'],
         ];
     }
 }

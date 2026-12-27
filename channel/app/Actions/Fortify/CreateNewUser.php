@@ -46,8 +46,8 @@ class CreateNewUser implements CreatesNewUsers
                     'name' => $validated['name'],
                     'email' => $validated['email'],
                     'phone' => $validated['phone'],
-                    'occupation' => $validated['occupation'],
-                    'monthly_income' => $validated['monthly_income'],
+                    'occupation' => $validated['occupation'] ?? null,
+                    'monthly_income' => $validated['monthly_income'] ?? null,
                 ]);
 
                 return $user;

@@ -7,6 +7,36 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## BIS Core — Setup & Akses
+
+Core Banking menyediakan Back-Office/Admin Filament di `/admin` dan API internal di `/api/internal/v1`.
+
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate:fresh --seed
+php artisan serve --port=8001
+```
+
+Buka `http://localhost:8001/admin`. `APP_PORT=8001` di `.env` tidak dibaca oleh `artisan serve` — gunakan `--port=8001` (atau set `SERVER_PORT=8001`).
+
+Akun demo (password sama untuk semua: `password`):
+
+| Email | Peran |
+| --- | --- |
+| `admin@bis.test` | Admin |
+| `staf@bis.test` | Staf Kredit |
+| `analis@bis.test` | Analis Kredit |
+| `komite@bis.test`, `komite2@bis.test`, `komite3@bis.test` | Komite |
+| `teller@bis.test` | Teller |
+
+Seeder juga menyiapkan parameter, Chart of Accounts, produk Kredit Multiguna, satu nasabah dengan pinjaman `Aktif`, serta pinjaman demo pada status `Diajukan`, `Verifikasi`, `Analisis`, dan `Disetujui`.
+
+Health check: `GET http://localhost:8001/api/internal/v1/health`.
+
+Jalankan pengujian dengan `php artisan test --compact`.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

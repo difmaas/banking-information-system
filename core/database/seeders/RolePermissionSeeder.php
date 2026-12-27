@@ -20,12 +20,16 @@ class RolePermissionSeeder extends Seeder
         $permissions = [
             'cis.view',
             'cis.manage',
+            'cis.kyc',
             'lns.view',
             'lns.verify',
             'lns.analyze',
             'lns.approve',
             'lns.disburse',
             'lns.payment',
+            'lns.reverse',
+            'lns.restructure',
+            'lns.write_off',
             'lns.manage',
             'gls.view',
             'gls.manage',
@@ -41,13 +45,13 @@ class RolePermissionSeeder extends Seeder
 
         $roles = [
             'Admin' => [
-                'cis.view', 'cis.manage', 'lns.view', 'lns.manage',
+                'cis.view', 'cis.manage', 'lns.manage',
                 'gls.view', 'gls.manage', 'users.manage', 'parameters.manage', 'audit.view', 'reports.view',
             ],
-            'StafKredit' => ['cis.view', 'lns.view', 'lns.verify'],
+            'StafKredit' => ['cis.view', 'cis.kyc', 'lns.view', 'lns.verify'],
             'AnalisKredit' => ['cis.view', 'lns.view', 'lns.analyze'],
-            'Komite' => ['lns.view', 'lns.approve', 'gls.view', 'reports.view'],
-            'Teller' => ['cis.view', 'lns.view', 'lns.disburse', 'lns.payment', 'gls.view'],
+            'Komite' => ['cis.view', 'lns.view', 'lns.approve', 'lns.reverse', 'lns.restructure', 'lns.write_off', 'gls.view', 'reports.view'],
+            'Teller' => ['cis.view', 'lns.view', 'lns.disburse', 'lns.payment', 'lns.reverse'],
         ];
 
         foreach ($roles as $name => $rolePermissions) {
@@ -60,6 +64,8 @@ class RolePermissionSeeder extends Seeder
             'staf@bis.test' => ['Staf Kredit', 'StafKredit'],
             'analis@bis.test' => ['Analis Kredit', 'AnalisKredit'],
             'komite@bis.test' => ['Komite', 'Komite'],
+            'komite2@bis.test' => ['Komite 2', 'Komite'],
+            'komite3@bis.test' => ['Komite 3', 'Komite'],
             'teller@bis.test' => ['Teller', 'Teller'],
         ];
 

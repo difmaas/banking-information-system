@@ -64,6 +64,7 @@ class ReportService
                 'customer' => $payment->loan?->customer?->name ?? '-',
                 'product' => $payment->loan?->product?->name ?? '-',
                 'installment' => $payment->installment?->number ?? '-',
+                'status' => $payment->loan?->status ?? '-',
                 'amount' => (float) $payment->amount,
                 'paid_at' => $payment->paid_at->toDateString(),
             ]);
