@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Internal\V1\LoanProductController;
 use App\Http\Controllers\Api\Internal\V1\LoanScheduleController;
 use App\Http\Controllers\Api\Internal\V1\LoanSimulationController;
 use App\Http\Controllers\Api\Internal\V1\ModuleController;
+use App\Http\Controllers\Api\Internal\V1\NotificationController;
 use App\Http\Controllers\Api\Internal\V1\ParameterController;
 use Illuminate\Support\Facades\Route;
 
@@ -41,6 +42,7 @@ Route::prefix('internal/v1')->group(function () {
             ->middleware('idempotency');
 
         Route::get('/customers/{customer}/credit-history', [CreditHistoryController::class, 'index'])->whereNumber('customer');
+        Route::get('/customers/{customer}/notifications', [NotificationController::class, 'index'])->whereNumber('customer');
 
         // Loan Management System - customer-facing endpoints.
         Route::get('/loan-products', [LoanProductController::class, 'index']);

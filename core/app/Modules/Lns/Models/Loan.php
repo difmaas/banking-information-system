@@ -25,6 +25,10 @@ class Loan extends Model
         'advance_balance',
         'days_past_due',
         'collectibility',
+        'provision_rate',
+        'provision_amount',
+        'provision_updated_on',
+        'is_restructured',
         'last_accrued_on',
         'written_off_at',
         'applied_at',
@@ -40,6 +44,10 @@ class Loan extends Model
         'penalty_outstanding' => 'decimal:2',
         'advance_balance' => 'decimal:2',
         'days_past_due' => 'integer',
+        'provision_rate' => 'decimal:2',
+        'provision_amount' => 'decimal:2',
+        'provision_updated_on' => 'date',
+        'is_restructured' => 'boolean',
         'last_accrued_on' => 'date',
         'written_off_at' => 'datetime',
         'applied_at' => 'datetime',
@@ -97,9 +105,19 @@ class Loan extends Model
         return $this->hasMany(LoanRestructure::class);
     }
 
+    public function restructureRequests(): HasMany
+    {
+        return $this->hasMany(LoanRestructureRequest::class);
+    }
+
     public function writeOffs(): HasMany
     {
         return $this->hasMany(LoanWriteOff::class);
+    }
+
+    public function writeOffRequests(): HasMany
+    {
+        return $this->hasMany(LoanWriteOffRequest::class);
     }
 
     public function collaterals(): HasMany

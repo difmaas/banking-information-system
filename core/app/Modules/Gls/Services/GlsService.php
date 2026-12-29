@@ -55,6 +55,10 @@ class GlsService
             'penalty_receivable' => '1360',
             'advance' => '2000',
         ],
+        'provision' => [
+            'expense' => '5100',
+            'allowance' => '1400',
+        ],
     ];
 
     public function __construct(private readonly AuditLogger $audit) {}
@@ -235,6 +239,33 @@ class GlsService
                 ['account_code' => $this->accountCode('write_off', 'penalty_receivable', $product), 'debit' => 0, 'credit' => $writeOff->penalty_amount],
             ],
             $writeOff->written_off_at->toDateString(),
+        );
+    }
+
+    public function recordProvision(Loan $loan, float $change, string $reference, string $date): Journal
+    {
+        $product = $loan->product;
+        $amount = round(abs($change), 2);
+        $expense = $this->accountCode('provision', 'expense', $product);
+        $allowance = $this->accountCode('provision', 'allowance', $product);
+
+        $lines = $change >= 0
+            ? [
+                ['account_code' => $expense, 'debit' => $amount, 'credit' => 0],
+                ['account_code' => $allowance, 'debit' => 0, 'credit' => $amount],
+            ]
+            : [
+                ['account_code' => $allowance, 'debit' => $amount, 'credit' => 0],
+                ['account_code' => $expense, 'debit' => 0, 'credit' => $amount],
+            ];
+
+        return $this->postJournal(
+            $reference,
+            ($change >= 0 ? 'Penambahan ' : 'Pelepasan ').'penyisihan kerugian kredit '.$loan->id,
+            Loan::class,
+            $loan->id,
+            $lines,
+            $date,
         );
     }
 

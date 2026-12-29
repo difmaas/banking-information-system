@@ -6,6 +6,8 @@ use App\Filament\Pages\CreditReport;
 use App\Models\User;
 use App\Modules\Gls\Models\ChartOfAccount;
 use App\Modules\Gls\Models\JournalLine;
+use App\Modules\Lns\Models\Loan;
+use App\Modules\Lns\Services\LnsProvisionService;
 use App\Services\ReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -24,6 +26,48 @@ class ReportTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $service->applicationsByStatus()->count());
         $this->assertGreaterThanOrEqual(1, $service->portfolio()->count());
         $this->assertGreaterThanOrEqual(1, $service->installmentsReceived()->count());
+    }
+
+    public function test_aging_report_groups_active_loans_and_computes_npl_ratio(): void
+    {
+        $loan = Loan::query()->where('status', 'Aktif')->firstOrFail();
+        $loan->update([
+            'days_past_due' => 95,
+            'collectibility' => 'Kurang Lancar',
+            'outstanding' => 1000000,
+        ]);
+
+        $aging = app(ReportService::class)->loanAging();
+
+        $this->assertEqualsWithDelta(1000000.0, $aging['total_outstanding'], 0.01);
+        $this->assertEqualsWithDelta(1000000.0, $aging['npl_outstanding'], 0.01);
+        $this->assertEqualsWithDelta(100.0, $aging['npl_ratio'], 0.01);
+
+        $bucket = collect($aging['buckets'])->firstWhere('bucket', '>90 Hari');
+        $this->assertSame(1, $bucket['count']);
+        $this->assertEqualsWithDelta(1000000.0, $bucket['outstanding'], 0.01);
+    }
+
+    public function test_ppka_report_groups_active_loans_by_collectibility(): void
+    {
+        $loan = Loan::query()->where('status', 'Aktif')->firstOrFail();
+        $loan->update([
+            'outstanding' => 1000000,
+            'accrued_interest' => 0,
+            'collectibility' => 'Kurang Lancar',
+        ]);
+
+        app(LnsProvisionService::class)->sync($loan, '2026-02-10');
+
+        $provision = app(ReportService::class)->loanProvision();
+        $bucket = collect($provision['buckets'])->firstWhere('collectibility', 'Kurang Lancar');
+
+        $this->assertSame(1, $bucket['count']);
+        $this->assertEqualsWithDelta(15.0, $bucket['rate'], 0.01);
+        $this->assertEqualsWithDelta(1000000.0, $bucket['exposure'], 0.01);
+        $this->assertEqualsWithDelta(150000.0, $bucket['provision'], 0.01);
+        $this->assertEqualsWithDelta(1000000.0, $provision['total_exposure'], 0.01);
+        $this->assertEqualsWithDelta(150000.0, $provision['total_provision'], 0.01);
     }
 
     public function test_trial_balance_is_balanced(): void
@@ -79,6 +123,10 @@ class ReportTest extends TestCase
             $response = $this->actingAs($user)->get($uri);
 
             $response->assertOk();
+
+            if ($uri === '/admin/credit-report') {
+                $response->assertSee('PPKA / CKPN');
+            }
         }
     }
 

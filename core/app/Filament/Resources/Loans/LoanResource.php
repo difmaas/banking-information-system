@@ -7,7 +7,10 @@ use App\Filament\Resources\Loans\Pages\EditLoan;
 use App\Filament\Resources\Loans\Pages\ListLoans;
 use App\Filament\Resources\Loans\Pages\ViewLoan;
 use App\Filament\Resources\Loans\RelationManagers\InstallmentsRelationManager;
+use App\Filament\Resources\Loans\RelationManagers\NotificationsRelationManager;
 use App\Filament\Resources\Loans\RelationManagers\PaymentsRelationManager;
+use App\Filament\Resources\Loans\RelationManagers\RestructureRequestsRelationManager;
+use App\Filament\Resources\Loans\RelationManagers\WriteOffRequestsRelationManager;
 use App\Filament\Resources\Loans\Schemas\LoanForm;
 use App\Filament\Resources\Loans\Schemas\LoanInfolist;
 use App\Filament\Resources\Loans\Tables\LoansTable;
@@ -69,6 +72,9 @@ class LoanResource extends Resource
         return [
             InstallmentsRelationManager::class,
             PaymentsRelationManager::class,
+            NotificationsRelationManager::class,
+            RestructureRequestsRelationManager::class,
+            WriteOffRequestsRelationManager::class,
         ];
     }
 

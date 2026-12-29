@@ -41,6 +41,29 @@ test('http gateway sends signed request and forwards idempotency key', function 
         && str_contains($request->url(), '/api/internal/v1/customers/1'));
 });
 
+test('http gateway fetches customer notifications from core', function () {
+    Http::fake([
+        'http://localhost:8001/api/internal/v1/customers/1/notifications' => Http::response([
+            [
+                'id' => 10,
+                'loan_id' => 2,
+                'status' => 'Jatuh Tempo',
+                'title' => 'Pengingat Angsuran #1 - 2026-03-10',
+                'message' => 'Angsuran jatuh tempo.',
+                'read_at' => null,
+                'created_at' => now()->toISOString(),
+            ],
+        ]),
+    ]);
+
+    $notifications = (new HttpCoreGateway)->getCustomerNotifications(1);
+
+    expect($notifications)->toHaveCount(1)
+        ->and($notifications[0]['status'])->toBe('Jatuh Tempo');
+
+    Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->url(), '/api/internal/v1/customers/1/notifications'));
+});
+
 test('http gateway maps core errors to CoreGatewayException', function () {
     Http::fake([
         'http://localhost:8001/api/internal/v1/customers/1' => Http::response([

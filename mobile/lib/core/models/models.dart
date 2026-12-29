@@ -318,6 +318,40 @@ class Payment {
   final String reference;
 }
 
+class LoanNotification {
+  const LoanNotification({
+    required this.id,
+    required this.loanId,
+    required this.status,
+    required this.title,
+    required this.message,
+    required this.createdAt,
+    this.readAt,
+  });
+
+  factory LoanNotification.fromJson(Map<String, dynamic> json) {
+    return LoanNotification(
+      id: _Json.integer(json['id']),
+      loanId: _Json.integer(json['loan_id']),
+      status: _Json.str(json['status']),
+      title: _Json.str(json['title']),
+      message: _Json.str(json['message']),
+      readAt: json['read_at']?.toString(),
+      createdAt: _Json.str(json['created_at']),
+    );
+  }
+
+  final int id;
+  final int loanId;
+  final String status;
+  final String title;
+  final String message;
+  final String? readAt;
+  final String createdAt;
+
+  bool get isUnread => readAt == null || readAt!.isEmpty;
+}
+
 class LoanProduct {
   const LoanProduct({
     required this.id,

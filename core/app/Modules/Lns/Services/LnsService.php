@@ -11,7 +11,12 @@ use App\Modules\Lns\Models\Installment;
 use App\Modules\Lns\Models\Loan;
 use App\Modules\Lns\Models\LoanAnalysis;
 use App\Modules\Lns\Models\LoanApproval;
+use App\Modules\Lns\Models\LoanNotification;
 use App\Modules\Lns\Models\LoanProduct;
+use App\Modules\Lns\Models\LoanRestructure;
+use App\Modules\Lns\Models\LoanRestructureRequest;
+use App\Modules\Lns\Models\LoanWriteOff;
+use App\Modules\Lns\Models\LoanWriteOffRequest;
 use App\Modules\Lns\Models\Payment;
 use App\Services\AuditLogger;
 use Illuminate\Support\Carbon;
@@ -39,6 +44,12 @@ class LnsService
 
     private const STATUS_BELUM_LUNAS = 'Belum Lunas';
 
+    private const REQUEST_STATUS_PENDING = 'Menunggu';
+
+    private const REQUEST_STATUS_APPROVED = 'Disetujui';
+
+    private const REQUEST_STATUS_REJECTED = 'Ditolak';
+
     private const DECISION_DITERUSKAN = 'Diteruskan';
 
     private const DECISION_TOLAK = 'Tolak';
@@ -49,6 +60,7 @@ class LnsService
         private readonly CisService $cis,
         private readonly GlsService $gls,
         private readonly AuditLogger $audit,
+        private readonly LnsProvisionService $provisions,
     ) {}
 
     /**
@@ -163,6 +175,7 @@ class LnsService
         }
 
         $this->assertDocumentsComplete($channelUserId);
+        $this->cis->assertEligibleForCredit($channelUserId);
 
         $loan = DB::transaction(fn (): Loan => $customer->loans()->create([
             'loan_product_id' => $product->id,
@@ -237,6 +250,29 @@ class LnsService
                 'total_outstanding' => $installment->totalOutstanding(),
                 'status' => $installment->status,
                 'paid_at' => $installment->paid_at?->toISOString(),
+            ])
+            ->all();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function notifications(int $channelUserId): array
+    {
+        $customer = $this->cis->findByChannelUserId($channelUserId);
+
+        return $customer->notifications()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (LoanNotification $notification): array => [
+                'id' => $notification->id,
+                'loan_id' => $notification->loan_id,
+                'status' => $notification->status,
+                'title' => $notification->title,
+                'message' => $notification->message,
+                'read_at' => $notification->read_at?->toISOString(),
+                'created_at' => $notification->created_at?->toISOString(),
             ])
             ->all();
     }
@@ -336,11 +372,17 @@ class LnsService
                 && $customer->creditHistories->every(fn ($history): bool => in_array((string) $history->status, $creditHistoryAllowed, true)),
         ];
 
+        $scoring = $this->scoring($criteria);
+        $minScore = (int) SystemParameter::value('scoring_min_score', 85);
+
         return [
             'loan' => $loan,
             'monthly_installment' => $monthly,
             ...$criteria,
-            'recommendation' => collect($criteria)->every(fn (bool $ok): bool => $ok) ? 'Layak' : 'Tidak Layak',
+            ...$scoring,
+            'min_score' => $minScore,
+            'recommendation' => collect($criteria)->every(fn (bool $ok): bool => $ok)
+                && $scoring['credit_score'] >= $minScore ? 'Layak' : 'Tidak Layak',
         ];
     }
 
@@ -363,10 +405,24 @@ class LnsService
         $employmentOk = $criteria['employment_ok'];
         $incomeOk = $criteria['income_ok'];
         $creditHistoryOk = $criteria['credit_history_ok'];
-        $recommendation = $criteria['recommendation'];
+        $scoring = [
+            'credit_score' => $criteria['credit_score'],
+            'score_grade' => $criteria['score_grade'],
+            'scoring_detail' => $criteria['scoring_detail'],
+        ];
+        $collateral = $this->evaluateCollateral((float) $loan->amount, $survey);
+        $minScore = (int) SystemParameter::value('scoring_min_score', 85);
+        $recommendation = collect([
+            $collectibilityOk,
+            $employmentOk,
+            $incomeOk,
+            $creditHistoryOk,
+            $collateral['collateral_ok'],
+        ])->every(fn (bool $ok): bool => $ok)
+            && $scoring['credit_score'] >= $minScore ? 'Layak' : 'Tidak Layak';
 
-        $analysis = DB::transaction(function () use ($loanId, $analystId, $survey, $collectibilityOk, $employmentOk, $incomeOk, $creditHistoryOk, $recommendation): LoanAnalysis {
-            $loan = Loan::query()->whereKey($loanId)->lockForUpdate()->firstOrFail();
+        $analysis = DB::transaction(function () use ($loanId, $analystId, $survey, $collectibilityOk, $employmentOk, $incomeOk, $creditHistoryOk, $recommendation, $scoring, $collateral): LoanAnalysis {
+            $loan = Loan::query()->whereKey($loanId)->with('customer')->lockForUpdate()->firstOrFail();
 
             if ($loan->status !== self::STATUS_VERIFIKASI) {
                 throw new RuntimeException('Analisis hanya dapat dilakukan untuk pengajuan yang terverifikasi.');
@@ -380,8 +436,26 @@ class LnsService
                 'credit_history_ok' => $creditHistoryOk,
                 'survey_result' => $survey['survey_result'] ?? null,
                 'collateral' => $survey['collateral'] ?? null,
+                'credit_score' => $scoring['credit_score'],
+                'score_grade' => $scoring['score_grade'],
+                'scoring_detail' => $scoring['scoring_detail'],
+                'collateral_value' => $collateral['collateral_value'],
+                'ltv_ratio' => $collateral['ltv_ratio'],
+                'collateral_ok' => $collateral['collateral_ok'],
                 'recommendation' => $recommendation,
             ]);
+
+            if ($collateral['collateral_value'] !== null) {
+                $loan->collaterals()->create([
+                    'loan_analysis_id' => $analysis->id,
+                    'type' => (string) ($survey['collateral_type'] ?? $survey['collateral'] ?? 'Jaminan'),
+                    'description' => (string) ($survey['collateral'] ?? 'Jaminan kredit'),
+                    'owner_name' => $loan->customer?->name,
+                    'market_value' => $collateral['collateral_value'],
+                    'appraisal_value' => $collateral['collateral_value'],
+                    'notes' => $survey['collateral_notes'] ?? null,
+                ]);
+            }
 
             $loan->update(['status' => self::STATUS_ANALISIS]);
 
@@ -394,6 +468,10 @@ class LnsService
             'employment_ok' => $employmentOk,
             'income_ok' => $incomeOk,
             'credit_history_ok' => $creditHistoryOk,
+            'credit_score' => $scoring['credit_score'],
+            'score_grade' => $scoring['score_grade'],
+            'ltv_ratio' => $collateral['ltv_ratio'],
+            'collateral_ok' => $collateral['collateral_ok'],
         ], $analystId);
 
         return [
@@ -402,8 +480,77 @@ class LnsService
             'employment_ok' => $analysis->employment_ok,
             'income_ok' => $analysis->income_ok,
             'credit_history_ok' => $analysis->credit_history_ok,
+            'credit_score' => $analysis->credit_score,
+            'score_grade' => $analysis->score_grade,
+            'scoring_detail' => $analysis->scoring_detail,
+            'collateral_value' => $analysis->collateral_value,
+            'ltv_ratio' => $analysis->ltv_ratio,
+            'collateral_ok' => $analysis->collateral_ok,
             'monthly_installment' => $monthly,
             'recommendation' => $analysis->recommendation,
+        ];
+    }
+
+    /**
+     * @param  array<string, bool>  $criteria
+     * @return array{credit_score: int, score_grade: string, scoring_detail: array<string, array{weight: int, achieved: int}>}
+     */
+    private function scoring(array $criteria): array
+    {
+        $weights = [
+            'collectibility' => (int) SystemParameter::value('scoring_weight_collectibility', 30),
+            'employment' => (int) SystemParameter::value('scoring_weight_employment', 20),
+            'income' => (int) SystemParameter::value('scoring_weight_income', 30),
+            'credit_history' => (int) SystemParameter::value('scoring_weight_credit_history', 20),
+        ];
+
+        $detail = [];
+        $score = 0;
+
+        foreach ($weights as $key => $weight) {
+            $achieved = ($criteria[$key.'_ok'] ?? false) ? $weight : 0;
+            $detail[$key] = ['weight' => $weight, 'achieved' => $achieved];
+            $score += $achieved;
+        }
+
+        return [
+            'credit_score' => $score,
+            'score_grade' => match (true) {
+                $score >= 90 => 'A',
+                $score >= 80 => 'B',
+                $score >= 70 => 'C',
+                $score >= 60 => 'D',
+                default => 'E',
+            },
+            'scoring_detail' => $detail,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $survey
+     * @return array{collateral_value: float|null, ltv_ratio: float|null, collateral_ok: bool}
+     */
+    private function evaluateCollateral(float $amount, array $survey): array
+    {
+        $raw = $survey['collateral_value'] ?? null;
+
+        if ($raw === null || $raw === '') {
+            return ['collateral_value' => null, 'ltv_ratio' => null, 'collateral_ok' => true];
+        }
+
+        $value = round((float) $raw, 2);
+
+        if ($value <= 0) {
+            return ['collateral_value' => $value, 'ltv_ratio' => null, 'collateral_ok' => false];
+        }
+
+        $maxLtv = (float) SystemParameter::value('max_loan_to_value', 80);
+        $ltv = round($amount / $value * 100, 2);
+
+        return [
+            'collateral_value' => $value,
+            'ltv_ratio' => $ltv,
+            'collateral_ok' => $ltv <= $maxLtv,
         ];
     }
 
@@ -512,7 +659,7 @@ class LnsService
     {
         $this->assertActorCan($tellerId, 'lns.disburse');
 
-        $akad = DB::transaction(function () use ($loanId, $data): Akad {
+        $akad = DB::transaction(function () use ($loanId, $data, $tellerId): Akad {
             $loan = Loan::query()->whereKey($loanId)->lockForUpdate()->firstOrFail();
 
             if ($loan->status !== self::STATUS_DISETUJUI) {
@@ -522,6 +669,7 @@ class LnsService
             return $loan->akad()->updateOrCreate(
                 ['loan_id' => $loan->id],
                 [
+                    'recorded_by' => $tellerId,
                     'signer_name' => (string) $data['signer_name'],
                     'signed_at' => isset($data['signed_at']) ? Carbon::parse($data['signed_at']) : now(),
                     'signature_data' => $data['signature_data'] ?? null,
@@ -551,7 +699,7 @@ class LnsService
     {
         $this->assertActorCan($tellerId, 'lns.disburse');
 
-        DB::transaction(function () use ($loanId): void {
+        DB::transaction(function () use ($loanId, $tellerId): void {
             $loan = Loan::query()->whereKey($loanId)->with(['product', 'akad'])->lockForUpdate()->firstOrFail();
 
             if ($loan->status !== self::STATUS_DISETUJUI) {
@@ -562,8 +710,13 @@ class LnsService
                 throw new RuntimeException('Akad belum dicatat. Catat akad terlebih dahulu sebelum pencairan.');
             }
 
+            if ((int) $loan->akad->recorded_by === $tellerId) {
+                throw new RuntimeException('Pencatatan akad dan pencairan harus dilakukan oleh aktor yang berbeda.');
+            }
+
             $loan->update([
                 'status' => self::STATUS_AKTIF,
+                'disbursed_by' => $tellerId,
                 'outstanding' => $loan->amount,
                 'accrued_interest' => 0,
                 'penalty_outstanding' => 0,
@@ -785,6 +938,10 @@ class LnsService
                 ? self::STATUS_LUNAS
                 : self::STATUS_AKTIF;
             $loan->save();
+
+            if ($loan->status === self::STATUS_LUNAS) {
+                $this->provisions->release($loan, now(), 'PAY-'.$payment->id);
+            }
 
             $this->gls->recordPayment($loan, $payment);
 
@@ -1045,6 +1202,7 @@ class LnsService
                 'collectibility' => 'Lancar',
             ]);
 
+            $this->provisions->release($loan, now(), 'PAYOFF-'.$payment->id);
             $this->gls->recordPayment($loan, $payment);
 
             return ['payment' => $payment, 'loan' => $loan];
@@ -1221,10 +1379,11 @@ class LnsService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    public function restructure(int $loanId, array $data, int $approverId): array
+    public function requestRestructure(int $loanId, array $data, int $requesterId): array
     {
-        $this->assertActorCan($approverId, 'lns.restructure');
+        $this->assertActorCan($requesterId, 'lns.restructure');
 
+        $type = (string) ($data['type'] ?? 'Reschedule');
         $newTenor = (int) ($data['new_tenor_months'] ?? 0);
         $newRate = (float) ($data['new_interest_rate'] ?? 0);
         $reason = trim((string) ($data['reason'] ?? ''));
@@ -1241,94 +1400,128 @@ class LnsService
             throw new RuntimeException('Alasan restrukturisasi wajib diisi.');
         }
 
-        $result = DB::transaction(function () use ($loanId, $newTenor, $newRate, $reason, $approverId): array {
-            $loan = Loan::query()->whereKey($loanId)->with('product')->lockForUpdate()->firstOrFail();
+        $request = DB::transaction(function () use ($loanId, $type, $newTenor, $newRate, $reason, $requesterId): LoanRestructureRequest {
+            $loan = Loan::query()->whereKey($loanId)->lockForUpdate()->firstOrFail();
+            $this->assertRestructureLoanEligible($loan);
 
-            if ($loan->status !== self::STATUS_AKTIF) {
-                throw new RuntimeException('Restrukturisasi hanya dapat dilakukan untuk pinjaman aktif.');
+            if ($loan->restructureRequests()->where('status', self::REQUEST_STATUS_PENDING)->exists()) {
+                throw new RuntimeException('Masih ada pengajuan restrukturisasi yang menunggu persetujuan.');
             }
 
-            $unpaid = $loan->installments()
-                ->whereIn('status', [self::STATUS_BELUM_LUNAS, 'Sebagian'])
-                ->orderBy('number')
-                ->get();
-
-            if ($unpaid->isEmpty()) {
-                throw new RuntimeException('Tidak ada angsuran aktif untuk direstrukturisasi.');
-            }
-
-            $oldOutstanding = round((float) $loan->outstanding, 2);
-            $oldRate = (float) $loan->interest_rate;
-            $oldTenor = (int) $loan->tenor_months;
-            $paidCount = $loan->installments()->where('status', self::STATUS_LUNAS)->count();
-            $maxNumber = (int) $loan->installments()->max('number');
-
-            foreach ($unpaid as $installment) {
-                $installment->update(['status' => 'Dibatalkan', 'paid_at' => null]);
-            }
-
-            $amountCents = (int) round($oldOutstanding * 100);
-            $principalCents = intdiv($amountCents, $newTenor);
-            $remainderCents = $amountCents % $newTenor;
-            $interest = round($oldOutstanding * $newRate / 100, 2);
-
-            for ($number = 1; $number <= $newTenor; $number++) {
-                $principal = round(($principalCents + ($number === $newTenor ? $remainderCents : 0)) / 100, 2);
-
-                $loan->installments()->create([
-                    'number' => $maxNumber + $number,
-                    'due_date' => now()->addMonths($number)->toDateString(),
-                    'amount' => round($principal + $interest, 2),
-                    'principal' => $principal,
-                    'interest' => $interest,
-                    'status' => self::STATUS_BELUM_LUNAS,
-                ]);
-            }
-
-            $loan->update([
-                'interest_rate' => $newRate,
-                'tenor_months' => $paidCount + $newTenor,
-            ]);
-
-            $restructure = $loan->restructures()->create([
-                'type' => $data['type'] ?? 'Reschedule',
-                'old_tenor_months' => $oldTenor,
+            return $loan->restructureRequests()->create([
+                'type' => $type,
                 'new_tenor_months' => $newTenor,
-                'old_interest_rate' => $oldRate,
                 'new_interest_rate' => $newRate,
-                'old_outstanding' => $oldOutstanding,
-                'new_outstanding' => $oldOutstanding,
                 'reason' => $reason,
-                'approved_by' => $approverId,
-                'restructured_at' => now(),
+                'status' => self::REQUEST_STATUS_PENDING,
+                'requested_by' => $requesterId,
             ]);
-
-            return ['restructure' => $restructure, 'loan' => $loan];
         });
 
-        $this->audit->log('loan.restructured', Loan::class, $loanId, [
-            'restructure_id' => $result['restructure']->id,
+        $this->audit->log('loan.restructure_requested', Loan::class, $loanId, [
+            'request_id' => $request->id,
             'new_tenor_months' => $newTenor,
             'new_interest_rate' => $newRate,
             'reason' => $reason,
+        ], $requesterId);
+
+        return $this->restructureRequestArray($request);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function approveRestructure(int $requestId, int $approverId): array
+    {
+        $this->assertActorCan($approverId, 'lns.restructure');
+
+        $result = DB::transaction(function () use ($requestId, $approverId): array {
+            $request = LoanRestructureRequest::query()->whereKey($requestId)->lockForUpdate()->firstOrFail();
+            $this->assertRequestPending($request->status);
+            $this->assertDifferentActor((int) $request->requested_by, $approverId);
+
+            $loan = Loan::query()->whereKey($request->loan_id)->with('product')->lockForUpdate()->firstOrFail();
+            $restructure = $this->applyRestructure($loan, [
+                'type' => $request->type,
+                'new_tenor_months' => (int) $request->new_tenor_months,
+                'new_interest_rate' => (float) $request->new_interest_rate,
+                'reason' => $request->reason,
+            ], $approverId);
+
+            $request->update([
+                'status' => self::REQUEST_STATUS_APPROVED,
+                'approved_by' => $approverId,
+                'processed_at' => now(),
+            ]);
+
+            return ['request' => $request, 'restructure' => $restructure];
+        });
+
+        $request = $result['request'];
+        $restructure = $result['restructure'];
+
+        $this->audit->log('loan.restructured', Loan::class, (int) $request->loan_id, [
+            'request_id' => $request->id,
+            'restructure_id' => $restructure->id,
+            'requested_by' => $request->requested_by,
+            'new_tenor_months' => $restructure->new_tenor_months,
+            'new_interest_rate' => $restructure->new_interest_rate,
+            'reason' => $restructure->reason,
         ], $approverId);
 
         return [
-            'id' => $result['restructure']->id,
-            'loan_id' => $loanId,
-            'new_tenor_months' => $newTenor,
-            'new_interest_rate' => $newRate,
-            'reason' => $reason,
-            'restructured_at' => $result['restructure']->restructured_at->toISOString(),
+            'request_id' => $request->id,
+            'id' => $restructure->id,
+            'loan_id' => $restructure->loan_id,
+            'new_tenor_months' => $restructure->new_tenor_months,
+            'new_interest_rate' => $restructure->new_interest_rate,
+            'reason' => $restructure->reason,
+            'restructured_at' => $restructure->restructured_at->toISOString(),
         ];
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function writeOff(int $loanId, string $reason, int $approverId): array
+    public function rejectRestructure(int $requestId, string $reason, int $approverId): array
     {
-        $this->assertActorCan($approverId, 'lns.write_off');
+        $this->assertActorCan($approverId, 'lns.restructure');
+
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw new RuntimeException('Alasan penolakan wajib diisi.');
+        }
+
+        $request = DB::transaction(function () use ($requestId, $reason, $approverId): LoanRestructureRequest {
+            $request = LoanRestructureRequest::query()->whereKey($requestId)->lockForUpdate()->firstOrFail();
+            $this->assertRequestPending($request->status);
+            $this->assertDifferentActor((int) $request->requested_by, $approverId);
+
+            $request->update([
+                'status' => self::REQUEST_STATUS_REJECTED,
+                'approved_by' => $approverId,
+                'rejection_reason' => $reason,
+                'processed_at' => now(),
+            ]);
+
+            return $request->refresh();
+        });
+
+        $this->audit->log('loan.restructure_rejected', Loan::class, (int) $request->loan_id, [
+            'request_id' => $request->id,
+            'rejection_reason' => $reason,
+        ], $approverId);
+
+        return $this->restructureRequestArray($request);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function requestWriteOff(int $loanId, string $reason, int $requesterId): array
+    {
+        $this->assertActorCan($requesterId, 'lns.write_off');
 
         $reason = trim($reason);
 
@@ -1336,78 +1529,301 @@ class LnsService
             throw new RuntimeException('Alasan penghapusan piutang wajib diisi.');
         }
 
-        $result = DB::transaction(function () use ($loanId, $reason, $approverId): array {
-            $loan = Loan::query()->whereKey($loanId)->with('product')->lockForUpdate()->firstOrFail();
+        $request = DB::transaction(function () use ($loanId, $reason, $requesterId): LoanWriteOffRequest {
+            $loan = Loan::query()->whereKey($loanId)->lockForUpdate()->firstOrFail();
+            $this->assertWriteOffLoanEligible($loan);
 
-            if ($loan->status !== self::STATUS_AKTIF) {
-                throw new RuntimeException('Penghapusan piutang hanya dapat dilakukan untuk pinjaman aktif.');
+            if ($loan->writeOffRequests()->where('status', self::REQUEST_STATUS_PENDING)->exists()) {
+                throw new RuntimeException('Masih ada pengajuan penghapusan piutang yang menunggu persetujuan.');
             }
 
-            $principal = round((float) $loan->outstanding, 2);
-            $interest = round((float) $loan->accrued_interest, 2);
-            $penalty = round((float) $loan->penalty_outstanding, 2);
-            $total = round($principal + $interest + $penalty, 2);
-
-            if ($total <= 0.001) {
-                throw new RuntimeException('Tidak ada piutang yang dapat dihapuskan.');
-            }
-
-            $writeOff = $loan->writeOffs()->create([
-                'amount' => $total,
-                'principal_amount' => $principal,
-                'interest_amount' => $interest,
-                'penalty_amount' => $penalty,
+            return $loan->writeOffRequests()->create([
                 'reason' => $reason,
-                'approved_by' => $approverId,
-                'written_off_at' => now(),
+                'status' => self::REQUEST_STATUS_PENDING,
+                'requested_by' => $requesterId,
             ]);
-
-            foreach ($loan->installments()
-                ->whereIn('status', [self::STATUS_BELUM_LUNAS, 'Sebagian'])
-                ->get() as $installment) {
-                $installment->update([
-                    'status' => self::STATUS_DIHAPUSKAN,
-                    'penalty_outstanding' => 0,
-                    'paid_at' => null,
-                ]);
-            }
-
-            $loan->penalties()->where('status', 'Outstanding')->update(['status' => 'Waived']);
-
-            $loan->update([
-                'status' => self::STATUS_DIHAPUSKAN,
-                'outstanding' => 0,
-                'accrued_interest' => 0,
-                'penalty_outstanding' => 0,
-                'written_off_at' => now(),
-            ]);
-
-            $this->gls->recordWriteOff($loan, $writeOff);
-
-            return ['write_off' => $writeOff, 'loan' => $loan];
         });
 
-        $writeOff = $result['write_off'];
+        $this->audit->log('loan.write_off_requested', Loan::class, $loanId, [
+            'request_id' => $request->id,
+            'reason' => $reason,
+        ], $requesterId);
 
-        $this->audit->log('loan.written_off', Loan::class, $loanId, [
+        return $this->writeOffRequestArray($request);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function approveWriteOff(int $requestId, int $approverId): array
+    {
+        $this->assertActorCan($approverId, 'lns.write_off');
+
+        $result = DB::transaction(function () use ($requestId, $approverId): array {
+            $request = LoanWriteOffRequest::query()->whereKey($requestId)->lockForUpdate()->firstOrFail();
+            $this->assertRequestPending($request->status);
+            $this->assertDifferentActor((int) $request->requested_by, $approverId);
+
+            $loan = Loan::query()->whereKey($request->loan_id)->with('product')->lockForUpdate()->firstOrFail();
+            $writeOff = $this->applyWriteOff($loan, $request->reason, $approverId);
+
+            $request->update([
+                'status' => self::REQUEST_STATUS_APPROVED,
+                'approved_by' => $approverId,
+                'processed_at' => now(),
+            ]);
+
+            return ['request' => $request, 'write_off' => $writeOff, 'loan' => $loan];
+        });
+
+        $request = $result['request'];
+        $writeOff = $result['write_off'];
+        $loan = $result['loan'];
+
+        $this->audit->log('loan.written_off', Loan::class, (int) $loan->id, [
+            'request_id' => $request->id,
             'write_off_id' => $writeOff->id,
+            'requested_by' => $request->requested_by,
             'amount' => $writeOff->amount,
             'principal_amount' => $writeOff->principal_amount,
             'interest_amount' => $writeOff->interest_amount,
             'penalty_amount' => $writeOff->penalty_amount,
-            'reason' => $reason,
+            'reason' => $writeOff->reason,
         ], $approverId);
 
         return [
+            'request_id' => $request->id,
             'id' => $writeOff->id,
-            'loan_id' => $loanId,
+            'loan_id' => $loan->id,
             'amount' => $writeOff->amount,
             'principal_amount' => $writeOff->principal_amount,
             'interest_amount' => $writeOff->interest_amount,
             'penalty_amount' => $writeOff->penalty_amount,
             'reason' => $writeOff->reason,
             'written_off_at' => $writeOff->written_off_at->toISOString(),
-            'status' => $result['loan']->status,
+            'status' => $loan->status,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rejectWriteOff(int $requestId, string $reason, int $approverId): array
+    {
+        $this->assertActorCan($approverId, 'lns.write_off');
+
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw new RuntimeException('Alasan penolakan wajib diisi.');
+        }
+
+        $request = DB::transaction(function () use ($requestId, $reason, $approverId): LoanWriteOffRequest {
+            $request = LoanWriteOffRequest::query()->whereKey($requestId)->lockForUpdate()->firstOrFail();
+            $this->assertRequestPending($request->status);
+            $this->assertDifferentActor((int) $request->requested_by, $approverId);
+
+            $request->update([
+                'status' => self::REQUEST_STATUS_REJECTED,
+                'approved_by' => $approverId,
+                'rejection_reason' => $reason,
+                'processed_at' => now(),
+            ]);
+
+            return $request->refresh();
+        });
+
+        $this->audit->log('loan.write_off_rejected', Loan::class, (int) $request->loan_id, [
+            'request_id' => $request->id,
+            'rejection_reason' => $reason,
+        ], $approverId);
+
+        return $this->writeOffRequestArray($request);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function applyRestructure(Loan $loan, array $data, int $approverId): LoanRestructure
+    {
+        $this->assertRestructureLoanEligible($loan);
+
+        $newTenor = (int) $data['new_tenor_months'];
+        $newRate = (float) $data['new_interest_rate'];
+        $reason = (string) $data['reason'];
+
+        $unpaid = $loan->installments()
+            ->whereIn('status', [self::STATUS_BELUM_LUNAS, 'Sebagian'])
+            ->orderBy('number')
+            ->get();
+
+        $oldOutstanding = round((float) $loan->outstanding, 2);
+        $oldRate = (float) $loan->interest_rate;
+        $oldTenor = (int) $loan->tenor_months;
+        $paidCount = $loan->installments()->where('status', self::STATUS_LUNAS)->count();
+        $maxNumber = (int) $loan->installments()->max('number');
+
+        foreach ($unpaid as $installment) {
+            $installment->update(['status' => 'Dibatalkan', 'paid_at' => null]);
+        }
+
+        $amountCents = (int) round($oldOutstanding * 100);
+        $principalCents = intdiv($amountCents, $newTenor);
+        $remainderCents = $amountCents % $newTenor;
+        $interest = round($oldOutstanding * $newRate / 100, 2);
+
+        for ($number = 1; $number <= $newTenor; $number++) {
+            $principal = round(($principalCents + ($number === $newTenor ? $remainderCents : 0)) / 100, 2);
+
+            $loan->installments()->create([
+                'number' => $maxNumber + $number,
+                'due_date' => now()->addMonths($number)->toDateString(),
+                'amount' => round($principal + $interest, 2),
+                'principal' => $principal,
+                'interest' => $interest,
+                'status' => self::STATUS_BELUM_LUNAS,
+            ]);
+        }
+
+        $loan->update([
+            'interest_rate' => $newRate,
+            'tenor_months' => $paidCount + $newTenor,
+            'is_restructured' => true,
+        ]);
+
+        return $loan->restructures()->create([
+            'type' => $data['type'] ?? 'Reschedule',
+            'old_tenor_months' => $oldTenor,
+            'new_tenor_months' => $newTenor,
+            'old_interest_rate' => $oldRate,
+            'new_interest_rate' => $newRate,
+            'old_outstanding' => $oldOutstanding,
+            'new_outstanding' => $oldOutstanding,
+            'reason' => $reason,
+            'approved_by' => $approverId,
+            'restructured_at' => now(),
+        ]);
+    }
+
+    private function applyWriteOff(Loan $loan, string $reason, int $approverId): LoanWriteOff
+    {
+        $this->assertWriteOffLoanEligible($loan);
+
+        $principal = round((float) $loan->outstanding, 2);
+        $interest = round((float) $loan->accrued_interest, 2);
+        $penalty = round((float) $loan->penalty_outstanding, 2);
+        $total = round($principal + $interest + $penalty, 2);
+
+        if ($total <= 0.001) {
+            throw new RuntimeException('Tidak ada piutang yang dapat dihapuskan.');
+        }
+
+        $writeOff = $loan->writeOffs()->create([
+            'amount' => $total,
+            'principal_amount' => $principal,
+            'interest_amount' => $interest,
+            'penalty_amount' => $penalty,
+            'reason' => $reason,
+            'approved_by' => $approverId,
+            'written_off_at' => now(),
+        ]);
+
+        foreach ($loan->installments()
+            ->whereIn('status', [self::STATUS_BELUM_LUNAS, 'Sebagian'])
+            ->get() as $installment) {
+            $installment->update([
+                'status' => self::STATUS_DIHAPUSKAN,
+                'penalty_outstanding' => 0,
+                'paid_at' => null,
+            ]);
+        }
+
+        $loan->penalties()->where('status', 'Outstanding')->update(['status' => 'Waived']);
+
+        $loan->update([
+            'status' => self::STATUS_DIHAPUSKAN,
+            'outstanding' => 0,
+            'accrued_interest' => 0,
+            'penalty_outstanding' => 0,
+            'written_off_at' => now(),
+        ]);
+
+        $this->provisions->release($loan, $writeOff->written_off_at, 'WO-'.$writeOff->id);
+        $this->gls->recordWriteOff($loan, $writeOff);
+
+        return $writeOff;
+    }
+
+    private function assertRestructureLoanEligible(Loan $loan): void
+    {
+        if ($loan->status !== self::STATUS_AKTIF) {
+            throw new RuntimeException('Restrukturisasi hanya dapat dilakukan untuk pinjaman aktif.');
+        }
+
+        if (! $loan->installments()->whereIn('status', [self::STATUS_BELUM_LUNAS, 'Sebagian'])->exists()) {
+            throw new RuntimeException('Tidak ada angsuran aktif untuk direstrukturisasi.');
+        }
+    }
+
+    private function assertWriteOffLoanEligible(Loan $loan): void
+    {
+        if ($loan->status !== self::STATUS_AKTIF) {
+            throw new RuntimeException('Penghapusan piutang hanya dapat dilakukan untuk pinjaman aktif.');
+        }
+
+        if ($loan->collectibility !== 'Macet') {
+            throw new RuntimeException('Penghapusan piutang hanya dapat dilakukan untuk pinjaman dengan kolektibilitas Macet.');
+        }
+    }
+
+    private function assertRequestPending(string $status): void
+    {
+        if ($status !== self::REQUEST_STATUS_PENDING) {
+            throw new RuntimeException('Pengajuan sudah diproses.');
+        }
+    }
+
+    private function assertDifferentActor(int $requesterId, int $approverId): void
+    {
+        if ($requesterId === $approverId) {
+            throw new RuntimeException('Pengaju dan penyetuju harus aktor yang berbeda.');
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function restructureRequestArray(LoanRestructureRequest $request): array
+    {
+        return [
+            'id' => $request->id,
+            'loan_id' => $request->loan_id,
+            'type' => $request->type,
+            'new_tenor_months' => $request->new_tenor_months,
+            'new_interest_rate' => $request->new_interest_rate,
+            'reason' => $request->reason,
+            'status' => $request->status,
+            'requested_by' => $request->requested_by,
+            'approved_by' => $request->approved_by,
+            'rejection_reason' => $request->rejection_reason,
+            'processed_at' => $request->processed_at?->toISOString(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function writeOffRequestArray(LoanWriteOffRequest $request): array
+    {
+        return [
+            'id' => $request->id,
+            'loan_id' => $request->loan_id,
+            'reason' => $request->reason,
+            'status' => $request->status,
+            'requested_by' => $request->requested_by,
+            'approved_by' => $request->approved_by,
+            'rejection_reason' => $request->rejection_reason,
+            'processed_at' => $request->processed_at?->toISOString(),
         ];
     }
 

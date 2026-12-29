@@ -135,6 +135,7 @@ test('dashboard directs customers without loans to apply for credit', function (
             'monthly_income' => 0,
         ]);
     $gateway->shouldReceive('getCustomerLoans')->once()->andReturn([]);
+    $gateway->shouldReceive('getCustomerNotifications')->once()->andReturn([]);
 
     app()->instance(CoreGateway::class, $gateway);
 
@@ -145,6 +146,16 @@ test('dashboard directs customers without loans to apply for credit', function (
         ->assertSee('Belum ada pinjaman')
         ->assertSee('Ajukan Kredit')
         ->assertDontSee('Angsuran berikutnya');
+});
+
+test('dashboard shows customer notifications', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Pemberitahuan')
+        ->assertSee('Pengingat Angsuran')
+        ->assertSee('Jatuh Tempo');
 });
 
 test('profile page masks the nik', function () {

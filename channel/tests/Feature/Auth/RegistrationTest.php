@@ -31,7 +31,9 @@ test('new users can register', function () {
     $user = auth()->user();
 
     expect($user->nik)->toBe('3204012345678901')
-        ->and($user->phone)->toBe('081234567890');
+        ->and($user->phone)->toBe('081234567890')
+        ->and($user->terms_accepted_at)->not->toBeNull()
+        ->and($user->privacy_policy_version)->toBe('1.0');
 });
 
 test('registration requires a valid nik and accepted terms', function () {

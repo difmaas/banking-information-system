@@ -17,6 +17,8 @@ class CreateNewUser implements CreatesNewUsers
 {
     use PasswordValidationRules, RegistrationValidationRules;
 
+    public const PRIVACY_POLICY_VERSION = '1.0';
+
     /**
      * Validate and create a newly registered user.
      *
@@ -36,6 +38,8 @@ class CreateNewUser implements CreatesNewUsers
                     'email' => $validated['email'],
                     'nik' => $validated['nik'],
                     'phone' => $validated['phone'],
+                    'terms_accepted_at' => now(),
+                    'privacy_policy_version' => self::PRIVACY_POLICY_VERSION,
                     'password' => $validated['password'],
                 ]);
 

@@ -29,6 +29,10 @@ class Disbursement extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Akad & Pencairan';
 
+    protected static ?string $title = 'Akad & Pencairan';
+
+    protected ?string $subheading = 'Proses akad kredit dan pencairan pinjaman yang telah disetujui.';
+
     public static function canAccess(): bool
     {
         return auth()->user()?->can('lns.disburse') ?? false;

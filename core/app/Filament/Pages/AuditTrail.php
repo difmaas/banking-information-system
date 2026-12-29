@@ -23,6 +23,10 @@ class AuditTrail extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Audit Trail';
 
+    protected static ?string $title = 'Audit Trail';
+
+    protected ?string $subheading = 'Telusuri jejak aktivitas pengguna dan perubahan data penting.';
+
     public static function canAccess(): bool
     {
         return auth()->user()?->can('audit.view') ?? false;

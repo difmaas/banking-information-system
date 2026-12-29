@@ -38,9 +38,11 @@ class BackOfficeAccessTest extends TestCase
         $this->assertTrue($staf->hasPermissionTo('lns.verify'));
         $this->assertFalse($staf->hasPermissionTo('lns.approve'));
         $this->assertTrue($komite->hasPermissionTo('lns.approve'));
+        $this->assertTrue($komite->hasPermissionTo('lns.reverse'));
         $this->assertTrue($komite->hasPermissionTo('cis.view'));
         $this->assertTrue($teller->hasPermissionTo('lns.disburse'));
         $this->assertTrue($teller->hasPermissionTo('lns.payment'));
+        $this->assertFalse($teller->hasPermissionTo('lns.reverse'));
         $this->assertFalse($admin->hasPermissionTo('lns.approve'));
         $this->assertFalse($admin->hasPermissionTo('lns.disburse'));
         $this->assertTrue($admin->hasPermissionTo('parameters.manage'));
@@ -62,6 +64,27 @@ class BackOfficeAccessTest extends TestCase
             ->assertSee("localStorage.setItem('filament:theme:mode', 'light')", false)
             ->assertDontSee('loadDarkMode', false)
             ->assertDontSee('class="dark"', false);
+    }
+
+    public function test_login_page_uses_core_branding(): void
+    {
+        $this->get('/admin/login')
+            ->assertOk()
+            ->assertSee('Masuk ke Back-Office')
+            ->assertSee('Gunakan akun internal Anda untuk mengelola operasional kredit.');
+    }
+
+    public function test_dashboard_shortcuts_follow_user_permissions(): void
+    {
+        $staf = User::query()->where('email', 'staf@bis.test')->firstOrFail();
+
+        $this->actingAs($staf)
+            ->get('/admin')
+            ->assertOk()
+            ->assertSee('Selamat')
+            ->assertSee('Staf Kredit')
+            ->assertSee('Verifikasi Awal')
+            ->assertDontSee('Persetujuan');
     }
 
     public function test_workflow_pages_are_role_gated(): void
@@ -150,7 +173,35 @@ class BackOfficeAccessTest extends TestCase
             ->assertSee('Rekomendasi Sistem')
             ->assertSee('Layak')
             ->assertSee('Survei demo selesai.')
-            ->assertSee('Deposito');
+            ->assertSee('Deposito')
+            ->assertSee('Notifikasi');
+    }
+
+    public function test_pending_restructure_can_only_be_reviewed_by_another_komite(): void
+    {
+        $loan = Loan::query()->where('status', 'Aktif')->firstOrFail();
+        $komite = User::query()->where('email', 'komite@bis.test')->firstOrFail();
+        $komite2 = User::query()->where('email', 'komite2@bis.test')->firstOrFail();
+
+        app(LnsService::class)->requestRestructure($loan->id, [
+            'type' => 'Reschedule',
+            'new_tenor_months' => 4,
+            'new_interest_rate' => 1,
+            'reason' => 'Nasabah kesulitan bayar',
+        ], $komite->id);
+
+        $this->actingAs($komite)
+            ->get('/admin/loans/'.$loan->id)
+            ->assertOk()
+            ->assertDontSee('Setujui Restrukturisasi');
+
+        $this->flushSession();
+
+        $this->actingAs($komite2)
+            ->get('/admin/loans/'.$loan->id)
+            ->assertOk()
+            ->assertSee('Setujui Restrukturisasi')
+            ->assertSee('Tolak Restrukturisasi');
     }
 
     public function test_approval_page_exposes_analysis_details(): void

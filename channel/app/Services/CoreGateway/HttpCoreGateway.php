@@ -43,6 +43,11 @@ class HttpCoreGateway implements CoreGateway
         return $this->requestList('GET', '/api/internal/v1/customers/'.$customerId.'/credit-history');
     }
 
+    public function getCustomerNotifications(int $customerId): array
+    {
+        return $this->requestList('GET', '/api/internal/v1/customers/'.$customerId.'/notifications');
+    }
+
     public function getLoanProducts(): array
     {
         return $this->requestList('GET', '/api/internal/v1/loan-products');

@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\CreditHistoryController;
 use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\InstallmentController;
 use App\Http\Controllers\Api\V1\LoanController;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProfileController;
@@ -36,6 +37,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/documents', [DocumentController::class, 'store']);
 
             Route::get('/credit-history', [CreditHistoryController::class, 'index']);
+            Route::get('/notifications', [NotificationController::class, 'index']);
         });
 
         Route::get('/products', [ProductController::class, 'index']);

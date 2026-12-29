@@ -22,3 +22,7 @@ final requiredDocumentsProvider = FutureProvider<List<String>>((ref) {
 final creditHistoryProvider = FutureProvider((ref) {
   return ref.watch(profileRepositoryProvider).getCreditHistory();
 });
+
+final notificationsProvider = FutureProvider((ref) {
+  return ref.watch(profileRepositoryProvider).getNotifications();
+});

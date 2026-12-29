@@ -83,6 +83,16 @@ class InternalDomainApiTest extends TestCase
             ->assertJsonFragment(['status' => 'Aktif']);
     }
 
+    public function test_customer_notifications_are_exposed(): void
+    {
+        $response = $this->signedRequest('GET', '/api/internal/v1/customers/1/notifications')
+            ->assertOk();
+
+        $this->assertNotEmpty($response->json());
+        $this->assertArrayHasKey('title', $response->json('0'));
+        $this->assertArrayHasKey('message', $response->json('0'));
+    }
+
     public function test_write_endpoint_is_idempotent(): void
     {
         $payload = [
@@ -116,6 +126,7 @@ class InternalDomainApiTest extends TestCase
         $analyst = User::query()->where('email', 'analis@bis.test')->firstOrFail();
         $approver = User::query()->where('email', 'komite@bis.test')->firstOrFail();
         $teller = User::query()->where('email', 'teller@bis.test')->firstOrFail();
+        $disburser = User::query()->where('email', 'teller2@bis.test')->firstOrFail();
 
         $service->verify($loanId, $officer->id, 'Diteruskan', null);
 
@@ -133,13 +144,15 @@ class InternalDomainApiTest extends TestCase
             'signed_at' => now()->toDateTimeString(),
         ], $teller->id);
 
-        $disbursed = $service->disburse($loanId, $teller->id);
+        $disbursed = $service->disburse($loanId, $disburser->id);
         $this->assertSame('Aktif', $disbursed['status']);
 
         $loan = Loan::query()->findOrFail($loanId);
 
         $this->assertSame(6, $loan->installments()->count());
         $this->assertSame('Aktif', $loan->status);
+        $this->assertSame($disburser->id, $loan->disbursed_by);
+        $this->assertSame($teller->id, $loan->akad->recorded_by);
 
         $journal = Journal::query()->where('reference', 'DISB-'.$loanId)->firstOrFail();
         $debit = $journal->lines()->sum('debit');

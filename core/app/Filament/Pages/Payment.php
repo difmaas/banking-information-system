@@ -30,6 +30,10 @@ class Payment extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Pembayaran Angsuran';
 
+    protected static ?string $title = 'Pembayaran Angsuran';
+
+    protected ?string $subheading = 'Catat pembayaran angsuran, denda, dan pembayaran dimuka nasabah.';
+
     public static function canAccess(): bool
     {
         return auth()->user()?->can('lns.payment') ?? false;

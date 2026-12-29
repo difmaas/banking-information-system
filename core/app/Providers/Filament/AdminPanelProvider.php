@@ -2,6 +2,8 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\Login;
+use App\Filament\Widgets\BackOfficeHeroWidget;
 use App\Filament\Widgets\CreditOverviewWidget;
 use App\Filament\Widgets\JournalOverviewWidget;
 use Filament\Enums\ThemeMode;
@@ -13,7 +15,6 @@ use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
-use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -36,23 +37,28 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->viteTheme('resources/css/filament/admin/theme.css')
-            ->login()
+            ->font('Instrument Sans')
+            ->brandName('BIS Core')
+            ->brandLogo(fn () => view('filament.brand'))
+            ->brandLogoHeight('2.5rem')
+            ->favicon(asset('favicon.svg'))
+            ->login(Login::class)
             ->darkMode(false)
             ->themeSwitcher(false)
             ->defaultThemeMode(ThemeMode::Light)
             ->colors([
                 'primary' => [
-                    50 => '#eaf1fb',
-                    100 => '#d3e4f8',
-                    200 => '#aac9f1',
-                    300 => '#78a8e6',
-                    400 => '#4482d4',
-                    500 => '#2a6cbd',
-                    600 => '#1e5aa8',
-                    700 => '#14427c',
-                    800 => '#123866',
-                    900 => '#102e52',
-                    950 => '#0a1d35',
+                    50 => '#f4f5f7',
+                    100 => '#e8eaee',
+                    200 => '#d2d7df',
+                    300 => '#aeb7c4',
+                    400 => '#7f8b9c',
+                    500 => '#3d4757',
+                    600 => '#0b0f19',
+                    700 => '#0b0f19',
+                    800 => '#080c14',
+                    900 => '#05080e',
+                    950 => '#030509',
                 ],
                 'gray' => Color::Slate,
             ])
@@ -70,7 +76,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
-                AccountWidget::class,
+                BackOfficeHeroWidget::class,
                 CreditOverviewWidget::class,
                 JournalOverviewWidget::class,
             ])

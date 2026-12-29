@@ -28,6 +28,10 @@ class Approval extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Persetujuan';
 
+    protected static ?string $title = 'Persetujuan Kredit';
+
+    protected ?string $subheading = 'Tinjau rekomendasi sistem dan tetapkan keputusan pengajuan.';
+
     public static function canAccess(): bool
     {
         return auth()->user()?->can('lns.approve') ?? false;

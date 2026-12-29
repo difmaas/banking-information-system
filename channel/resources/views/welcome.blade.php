@@ -22,6 +22,7 @@
                 </a>
 
                 <nav class="hidden items-center gap-1 md:flex" aria-label="{{ __('Navigasi landing page') }}">
+                    <a href="#simulasi" class="rounded-full px-3 py-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">{{ __('Simulasi') }}</a>
                     <a href="#fitur" class="rounded-full px-3 py-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">{{ __('Fitur') }}</a>
                     <a href="#cara-kerja" class="rounded-full px-3 py-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">{{ __('Cara Kerja') }}</a>
                     <a href="#keamanan" class="rounded-full px-3 py-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">{{ __('Keamanan') }}</a>
@@ -84,7 +85,13 @@
                             @endauth
                         </div>
 
-                        <div class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-white/55">
+                        <a href="#simulasi" class="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-brand-lime underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-brand-lime/50">
+                            <x-lucide-calculator class="size-4" />
+                            {{ __('Coba simulasi angsuran') }}
+                            <x-lucide-arrow-down class="size-3.5" />
+                        </a>
+
+                        <div class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-white/70">
                             <span class="inline-flex items-center gap-1.5">
                                 <x-lucide-shield-check class="size-4 text-brand-lime" />
                                 {{ __('Akses aman terenkripsi') }}
@@ -94,41 +101,18 @@
                                 {{ __('PIN transaksi') }}
                             </span>
                             <span class="inline-flex items-center gap-1.5">
+                                <x-lucide-database class="size-4 text-brand-lime" />
+                                {{ __('Data mengikuti core banking') }}
+                            </span>
+                            <span class="inline-flex items-center gap-1.5">
                                 <x-lucide-smartphone class="size-4 text-brand-lime" />
                                 {{ __('Nyaman di ponsel & desktop') }}
                             </span>
                         </div>
                     </div>
 
-                    <div class="relative space-y-3 rounded-3xl border-[1.5px] border-foreground bg-card p-4 text-foreground shadow-lg sm:p-5">
-                        <div class="flex items-start justify-between gap-3">
-                            <div>
-                                <p class="portal-label">{{ __('Sisa pinjaman aktif') }}</p>
-                                <p class="mt-1 text-2xl font-extrabold tracking-tight">Rp 42.500.000</p>
-                            </div>
-                            <span class="flex size-10 shrink-0 items-center justify-center rounded-full border-[1.5px] border-foreground bg-brand-lime text-foreground">
-                                <x-lucide-wallet class="size-5" />
-                            </span>
-                        </div>
-
-                        <div class="rounded-2xl border-[1.5px] border-foreground/15 bg-muted/70 p-3.5">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{{ __('Jadwal terdekat') }}</p>
-                            <div class="mt-2 flex items-end justify-between gap-3">
-                                <div>
-                                    <p class="text-sm font-bold">{{ __('Angsuran berikutnya') }}</p>
-                                    <p class="mt-0.5 text-xs text-muted-foreground">{{ __('Kredit Modal Usaha · ke-4') }}</p>
-                                </div>
-                                <p class="text-sm font-extrabold">Rp 1.250.000</p>
-                            </div>
-                        </div>
-
-                        <div class="flex items-center justify-between gap-3 rounded-2xl border-[1.5px] border-foreground bg-brand-sky p-3.5 text-foreground">
-                            <div>
-                                <p class="text-xs font-bold">{{ __('Dokumen lengkap') }}</p>
-                                <p class="mt-0.5 text-[11px] font-medium text-foreground/60">{{ __('Siap untuk pengajuan') }}</p>
-                            </div>
-                            <x-lucide-shield-check class="size-5 shrink-0" />
-                        </div>
+                    <div id="simulasi" class="relative scroll-mt-28">
+                        <livewire:landing-simulator />
                     </div>
                 </div>
             </section>
@@ -375,6 +359,18 @@
 
                     <details class="group rounded-2xl border-[1.5px] border-foreground bg-card shadow-sm">
                         <summary class="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-extrabold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                            {{ __('Apakah simulasi angsuran di halaman ini mengikat?') }}
+                            <span class="flex size-7 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-foreground bg-brand-lime">
+                                <x-lucide-plus class="size-4" />
+                            </span>
+                        </summary>
+                        <p class="border-t-[1.5px] border-dashed border-border px-5 py-4 text-sm leading-6 text-muted-foreground">
+                            {{ __('Tidak. Simulasi hanya estimasi berdasarkan produk, nominal, dan tenor yang Anda pilih. Angka final mengikuti hasil analisis dan persetujuan kredit.') }}
+                        </p>
+                    </details>
+
+                    <details class="group rounded-2xl border-[1.5px] border-foreground bg-card shadow-sm">
+                        <summary class="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-extrabold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
                             {{ __('Bagaimana cara mengajukan kredit?') }}
                             <span class="flex size-7 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-foreground bg-brand-sky">
                                 <x-lucide-plus class="size-4" />
@@ -474,6 +470,7 @@
                     <div>
                         <p class="portal-label">{{ __('Jelajahi') }}</p>
                         <ul class="mt-3 space-y-2 text-sm font-semibold">
+                            <li><a href="#simulasi" class="text-foreground hover:underline">{{ __('Simulasi') }}</a></li>
                             <li><a href="#fitur" class="text-foreground hover:underline">{{ __('Fitur') }}</a></li>
                             <li><a href="#cara-kerja" class="text-foreground hover:underline">{{ __('Cara Kerja') }}</a></li>
                             <li><a href="#keamanan" class="text-foreground hover:underline">{{ __('Keamanan') }}</a></li>

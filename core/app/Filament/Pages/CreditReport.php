@@ -20,6 +20,10 @@ class CreditReport extends Page
 
     protected static ?string $navigationLabel = 'Laporan Kredit';
 
+    protected static ?string $title = 'Laporan Kredit';
+
+    protected ?string $subheading = 'Portofolio kredit, aging, dan penyisihan penghapusan aset produktif.';
+
     public string $from = '';
 
     public string $to = '';
@@ -54,6 +58,22 @@ class CreditReport extends Page
     public function applications(): Collection
     {
         return app(ReportService::class)->applicationsByStatus($this->dateFrom(), $this->dateTo());
+    }
+
+    /**
+     * @return array{buckets: array<int, array{bucket: string, count: int, outstanding: float}>, total_outstanding: float, npl_outstanding: float, npl_ratio: float, as_of: string}
+     */
+    public function aging(): array
+    {
+        return app(ReportService::class)->loanAging($this->dateTo());
+    }
+
+    /**
+     * @return array{buckets: array<int, array{collectibility: string, rate: float, count: int, exposure: float, provision: float}>, total_exposure: float, total_provision: float, as_of: string}
+     */
+    public function provision(): array
+    {
+        return app(ReportService::class)->loanProvision($this->dateTo());
     }
 
     /**

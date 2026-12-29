@@ -12,6 +12,10 @@ class PaymentReceipt extends Page
 
     protected static bool $shouldRegisterNavigation = false;
 
+    protected static ?string $title = 'Kwitansi Pembayaran';
+
+    protected ?string $subheading = 'Bukti transaksi pembayaran angsuran nasabah.';
+
     public Payment $payment;
 
     public static function canAccess(): bool

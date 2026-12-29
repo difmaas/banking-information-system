@@ -6,6 +6,7 @@ use App\Modules\Gls\Models\ChartOfAccount;
 use App\Modules\Gls\Models\JournalLine;
 use App\Modules\Lns\Models\Loan;
 use App\Modules\Lns\Models\Payment;
+use App\Modules\Lns\Services\LnsProvisionService;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
@@ -46,6 +47,105 @@ class ReportService
                 'collectibility' => $loan->customer?->collectibility ?? '-',
                 'applied_at' => $loan->applied_at?->toDateString() ?? '-',
             ]);
+    }
+
+    /**
+     * @return array{buckets: array<int, array{bucket: string, count: int, outstanding: float}>, total_outstanding: float, npl_outstanding: float, npl_ratio: float, as_of: string}
+     */
+    public function loanAging(?CarbonInterface $asOf = null): array
+    {
+        $asOfDate = $asOf?->toDateString() ?? now()->toDateString();
+        $bucketNames = ['Lancar', '1-30 Hari', '31-60 Hari', '61-90 Hari', '>90 Hari'];
+        $buckets = [];
+
+        foreach ($bucketNames as $bucketName) {
+            $buckets[$bucketName] = ['bucket' => $bucketName, 'count' => 0, 'outstanding' => 0.0];
+        }
+
+        $totalOutstanding = 0.0;
+        $nplOutstanding = 0.0;
+
+        Loan::query()
+            ->where('status', 'Aktif')
+            ->when($asOf, fn ($query) => $query->whereDate('disbursed_at', '<=', $asOfDate))
+            ->get()
+            ->each(function (Loan $loan) use (&$buckets, &$totalOutstanding, &$nplOutstanding): void {
+                $daysPastDue = (int) $loan->days_past_due;
+                $outstanding = round((float) $loan->outstanding, 2);
+
+                $bucket = match (true) {
+                    $daysPastDue <= 0 => 'Lancar',
+                    $daysPastDue <= 30 => '1-30 Hari',
+                    $daysPastDue <= 60 => '31-60 Hari',
+                    $daysPastDue <= 90 => '61-90 Hari',
+                    default => '>90 Hari',
+                };
+
+                $buckets[$bucket]['count']++;
+                $buckets[$bucket]['outstanding'] = round($buckets[$bucket]['outstanding'] + $outstanding, 2);
+                $totalOutstanding = round($totalOutstanding + $outstanding, 2);
+
+                if (in_array((string) $loan->collectibility, ['Kurang Lancar', 'Diragukan', 'Macet'], true)) {
+                    $nplOutstanding = round($nplOutstanding + $outstanding, 2);
+                }
+            });
+
+        return [
+            'buckets' => array_values($buckets),
+            'total_outstanding' => $totalOutstanding,
+            'npl_outstanding' => $nplOutstanding,
+            'npl_ratio' => $totalOutstanding > 0 ? round($nplOutstanding / $totalOutstanding * 100, 2) : 0.0,
+            'as_of' => $asOfDate,
+        ];
+    }
+
+    /**
+     * @return array{buckets: array<int, array{collectibility: string, rate: float, count: int, exposure: float, provision: float}>, total_exposure: float, total_provision: float, as_of: string}
+     */
+    public function loanProvision(?CarbonInterface $asOf = null): array
+    {
+        $asOfDate = $asOf?->toDateString() ?? now()->toDateString();
+        $collectibilities = ['Lancar', 'Dalam Perhatian Khusus', 'Kurang Lancar', 'Diragukan', 'Macet'];
+        $provisionService = app(LnsProvisionService::class);
+        $buckets = [];
+
+        foreach ($collectibilities as $collectibility) {
+            $buckets[$collectibility] = [
+                'collectibility' => $collectibility,
+                'rate' => $provisionService->rateFor($collectibility),
+                'count' => 0,
+                'exposure' => 0.0,
+                'provision' => 0.0,
+            ];
+        }
+
+        $totalExposure = 0.0;
+        $totalProvision = 0.0;
+
+        Loan::query()
+            ->where('status', 'Aktif')
+            ->when($asOf, fn ($query) => $query->whereDate('disbursed_at', '<=', $asOfDate))
+            ->get()
+            ->each(function (Loan $loan) use (&$buckets, &$totalExposure, &$totalProvision, $provisionService): void {
+                $collectibility = in_array((string) $loan->collectibility, array_keys($buckets), true)
+                    ? (string) $loan->collectibility
+                    : 'Macet';
+                $exposure = $provisionService->exposureBase($loan);
+                $provision = round((float) $loan->provision_amount, 2);
+
+                $buckets[$collectibility]['count']++;
+                $buckets[$collectibility]['exposure'] = round($buckets[$collectibility]['exposure'] + $exposure, 2);
+                $buckets[$collectibility]['provision'] = round($buckets[$collectibility]['provision'] + $provision, 2);
+                $totalExposure = round($totalExposure + $exposure, 2);
+                $totalProvision = round($totalProvision + $provision, 2);
+            });
+
+        return [
+            'buckets' => array_values($buckets),
+            'total_exposure' => $totalExposure,
+            'total_provision' => $totalProvision,
+            'as_of' => $asOfDate,
+        ];
     }
 
     /**

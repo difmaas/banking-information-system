@@ -19,6 +19,8 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string $email
  * @property string|null $nik
  * @property string|null $phone
+ * @property Carbon|null $terms_accepted_at
+ * @property string|null $privacy_policy_version
  * @property string|null $pin_hash
  * @property Carbon|null $pin_set_at
  * @property int $pin_failed_attempts
@@ -32,7 +34,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'nik', 'phone', 'password'])]
+#[Fillable(['name', 'email', 'nik', 'phone', 'terms_accepted_at', 'privacy_policy_version', 'password'])]
 #[Hidden(['password', 'pin_hash', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -48,6 +50,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'terms_accepted_at' => 'datetime',
             'password' => 'hashed',
             'pin_set_at' => 'datetime',
             'pin_locked_until' => 'datetime',

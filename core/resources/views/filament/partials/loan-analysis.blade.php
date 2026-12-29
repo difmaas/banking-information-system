@@ -9,27 +9,35 @@
 
 <div class="space-y-5 text-sm">
     @if ($analysis === null)
-        <p class="text-gray-600">{{ __('Analisis kelayakan belum tersedia.') }}</p>
+        <p class="rounded-xl border border-dashed border-bis-line bg-bis-paper px-4 py-6 text-center text-bis-muted-foreground">
+            {{ __('Analisis kelayakan belum tersedia.') }}
+        </p>
     @else
-        <dl class="grid gap-4 border-b pb-4 sm:grid-cols-2">
+        <dl class="grid gap-3 rounded-xl border border-bis-line bg-bis-paper/60 px-4 py-3 sm:grid-cols-2">
             <div>
-                <dt class="text-xs font-medium text-gray-600">{{ __('Analis') }}</dt>
-                <dd class="mt-1 font-medium">{{ $analysis->analyst?->name ?? '-' }}</dd>
+                <dt class="bis-label">{{ __('Analis') }}</dt>
+                <dd class="mt-1 font-semibold text-bis-ink">{{ $analysis->analyst?->name ?? '-' }}</dd>
             </div>
             <div>
-                <dt class="text-xs font-medium text-gray-600">{{ __('Rekomendasi Sistem') }}</dt>
-                <dd class="mt-1 font-medium">{{ $analysis->recommendation }}</dd>
+                <dt class="bis-label">{{ __('Rekomendasi Sistem') }}</dt>
+                <dd class="mt-1">
+                    <x-core.pill :tone="$analysis->recommendation === 'Layak' ? 'success' : 'danger'">
+                        {{ $analysis->recommendation }}
+                    </x-core.pill>
+                </dd>
             </div>
         </dl>
 
         <div>
-            <p class="text-xs font-medium text-gray-600">{{ __('4 Kriteria') }}</p>
-            <dl class="mt-2 divide-y rounded-md border">
+            <p class="bis-label">{{ __('4 Kriteria') }}</p>
+            <dl class="mt-2 divide-y divide-bis-line overflow-hidden rounded-xl border border-bis-line bg-white">
                 @foreach ($items as $label => $ok)
                     <div class="flex items-center justify-between gap-4 px-4 py-2.5">
-                        <dt>{{ $label }}</dt>
-                        <dd class="font-medium {{ $ok ? 'text-success-700' : 'text-danger-700' }}">
-                            {{ $ok ? __('Sesuai') : __('Tidak') }}
+                        <dt class="font-medium text-bis-ink">{{ $label }}</dt>
+                        <dd>
+                            <x-core.pill :tone="$ok ? 'success' : 'danger'">
+                                {{ $ok ? __('Sesuai') : __('Tidak') }}
+                            </x-core.pill>
                         </dd>
                     </div>
                 @endforeach
@@ -37,13 +45,13 @@
         </div>
 
         <dl class="grid gap-4 sm:grid-cols-2">
-            <div>
-                <dt class="text-xs font-medium text-gray-600">{{ __('Hasil Survei') }}</dt>
-                <dd class="mt-1 whitespace-pre-line">{{ $analysis->survey_result ?? '-' }}</dd>
+            <div class="rounded-xl border border-bis-line bg-white p-4">
+                <dt class="bis-label">{{ __('Hasil Survei') }}</dt>
+                <dd class="mt-1.5 whitespace-pre-line font-medium text-bis-ink">{{ $analysis->survey_result ?? '-' }}</dd>
             </div>
-            <div>
-                <dt class="text-xs font-medium text-gray-600">{{ __('Data Jaminan') }}</dt>
-                <dd class="mt-1 whitespace-pre-line">{{ $analysis->collateral ?? '-' }}</dd>
+            <div class="rounded-xl border border-bis-line bg-white p-4">
+                <dt class="bis-label">{{ __('Data Jaminan') }}</dt>
+                <dd class="mt-1.5 whitespace-pre-line font-medium text-bis-ink">{{ $analysis->collateral ?? '-' }}</dd>
             </div>
         </dl>
     @endif

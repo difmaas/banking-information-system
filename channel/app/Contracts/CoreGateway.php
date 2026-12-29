@@ -40,6 +40,11 @@ interface CoreGateway
     /**
      * @return array<int, array<string, mixed>>
      */
+    public function getCustomerNotifications(int $customerId): array;
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
     public function getLoanProducts(): array;
 
     /**

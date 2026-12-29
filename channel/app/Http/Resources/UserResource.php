@@ -20,6 +20,8 @@ class UserResource extends JsonResource
             'email' => $this->email,
             'phone' => $this->phone,
             'nik_masked' => $this->maskedNik(),
+            'terms_accepted_at' => $this->terms_accepted_at?->toISOString(),
+            'privacy_policy_version' => $this->privacy_policy_version,
             'roles' => $this->whenLoaded('roles', fn () => $this->roles->pluck('name')->all()),
         ];
     }

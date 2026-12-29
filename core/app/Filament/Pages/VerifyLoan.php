@@ -30,6 +30,10 @@ class VerifyLoan extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Verifikasi Awal';
 
+    protected static ?string $title = 'Verifikasi Awal';
+
+    protected ?string $subheading = 'Periksa kelengkapan berkas dan data nasabah sebelum diteruskan ke analis.';
+
     public static function canAccess(): bool
     {
         return auth()->user()?->can('lns.verify') ?? false;

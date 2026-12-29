@@ -12,6 +12,7 @@ use App\Filament\Resources\Customers\RelationManagers\LoansRelationManager;
 use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use App\Filament\Resources\Customers\Schemas\CustomerInfolist;
 use App\Filament\Resources\Customers\Tables\CustomersTable;
+use App\Filament\Resources\Loans\RelationManagers\NotificationsRelationManager;
 use App\Modules\Cis\Models\Customer;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -71,6 +72,7 @@ class CustomerResource extends Resource
             DocumentsRelationManager::class,
             CreditHistoriesRelationManager::class,
             LoansRelationManager::class,
+            NotificationsRelationManager::class,
         ];
     }
 

@@ -99,5 +99,7 @@ test('api register creates nasabah and token', function () {
     $user = User::query()->where('email', 'baru@example.com')->firstOrFail();
 
     expect($user->hasRole('Nasabah'))->toBeTrue()
-        ->and($user->nik)->toBe('3204012345678902');
+        ->and($user->nik)->toBe('3204012345678902')
+        ->and($user->terms_accepted_at)->not->toBeNull()
+        ->and($user->privacy_policy_version)->toBe('1.0');
 });

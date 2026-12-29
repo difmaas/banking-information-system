@@ -8,18 +8,22 @@ use App\Modules\Gls\Models\Journal;
 use App\Modules\Gls\Services\GlsService;
 use App\Modules\Lns\Models\Installment;
 use App\Modules\Lns\Models\Loan;
+use App\Modules\Lns\Models\LoanNotification;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class LnsServicingService
 {
-    public function __construct(private readonly GlsService $gls) {}
+    public function __construct(
+        private readonly GlsService $gls,
+        private readonly LnsProvisionService $provisions,
+    ) {}
 
     /**
-     * Run daily interest accrual, penalty generation, and delinquency updates.
+     * Run daily interest accrual, penalty generation, delinquency updates, and PPKA.
      *
-     * @return array{date: string, loans_processed: int, interest_accrued: float, penalties_created: int, penalties_amount: float}
+     * @return array{date: string, loans_processed: int, interest_accrued: float, penalties_created: int, penalties_amount: float, notifications_created: int, provision_change: float}
      */
     public function processDaily(CarbonInterface|string|null $date = null): array
     {
@@ -31,6 +35,8 @@ class LnsServicingService
             'interest_accrued' => 0.0,
             'penalties_created' => 0,
             'penalties_amount' => 0.0,
+            'notifications_created' => 0,
+            'provision_change' => 0.0,
         ];
 
         Loan::query()
@@ -46,17 +52,21 @@ class LnsServicingService
                         ->firstOrFail();
 
                     if ($loan->status !== 'Aktif') {
-                        return ['interest' => 0.0, 'penalties_count' => 0, 'penalties_amount' => 0.0];
+                        return ['interest' => 0.0, 'penalties_count' => 0, 'penalties_amount' => 0.0, 'notifications_count' => 0, 'provision_change' => 0.0];
                     }
 
+                    $this->updateDelinquency($loan, $asOf);
                     $interest = $this->accrueInterest($loan, $asOf);
                     [$penaltiesCount, $penaltiesAmount] = $this->accruePenalties($loan, $asOf);
-                    $this->updateDelinquency($loan, $asOf);
+                    $provisionChange = $this->provisions->sync($loan, $asOf)['change'];
+                    $notificationsCount = $this->notifyDueInstallments($loan, $asOf);
 
                     return [
                         'interest' => $interest,
                         'penalties_count' => $penaltiesCount,
                         'penalties_amount' => $penaltiesAmount,
+                        'notifications_count' => $notificationsCount,
+                        'provision_change' => $provisionChange,
                     ];
                 });
 
@@ -64,6 +74,8 @@ class LnsServicingService
                 $summary['interest_accrued'] = round($summary['interest_accrued'] + $result['interest'], 2);
                 $summary['penalties_created'] += $result['penalties_count'];
                 $summary['penalties_amount'] = round($summary['penalties_amount'] + $result['penalties_amount'], 2);
+                $summary['notifications_created'] += $result['notifications_count'];
+                $summary['provision_change'] = round($summary['provision_change'] + $result['provision_change'], 2);
             });
 
         return $summary;
@@ -101,6 +113,12 @@ class LnsServicingService
             ?? $asOf->copy()->subDay();
 
         if ($asOf->lessThanOrEqualTo($lastAccrued)) {
+            return 0.0;
+        }
+
+        if (in_array((string) $loan->collectibility, ['Kurang Lancar', 'Diragukan', 'Macet'], true)) {
+            $loan->update(['last_accrued_on' => $asOf->toDateString()]);
+
             return 0.0;
         }
 
@@ -228,6 +246,47 @@ class LnsServicingService
         ]);
 
         $this->syncCustomerCollectibility($loan->customer);
+    }
+
+    private function notifyDueInstallments(Loan $loan, Carbon $asOf): int
+    {
+        $reminderDays = max(0, (int) SystemParameter::value('reminder_days_before_due', 3));
+        $until = $asOf->copy()->addDays($reminderDays);
+        $created = 0;
+
+        $installments = $loan->installments()
+            ->whereIn('status', ['Belum Lunas', 'Sebagian'])
+            ->whereDate('due_date', '>=', $asOf->toDateString())
+            ->whereDate('due_date', '<=', $until->toDateString())
+            ->orderBy('due_date')
+            ->get();
+
+        foreach ($installments as $installment) {
+            /** @var Installment $installment */
+            $dueDate = $installment->due_date->toDateString();
+            $title = 'Pengingat Angsuran #'.$installment->number.' - '.$dueDate;
+            $message = 'Angsuran ke-'.$installment->number
+                .' sebesar Rp '.number_format($installment->remainingAmount(), 0, ',', '.')
+                .' jatuh tempo pada '.$dueDate.'.';
+
+            $notification = LoanNotification::query()->firstOrCreate(
+                [
+                    'loan_id' => $loan->id,
+                    'status' => 'Jatuh Tempo',
+                    'title' => $title,
+                ],
+                [
+                    'customer_id' => $loan->customer_id,
+                    'message' => $message,
+                ],
+            );
+
+            if ($notification->wasRecentlyCreated) {
+                $created++;
+            }
+        }
+
+        return $created;
     }
 
     private function syncCustomerCollectibility(?Customer $customer): void

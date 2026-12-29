@@ -1,0 +1,45 @@
+Daftar Sumber Web dan Regulasi — Prototipe Akademik BIS (Bank Swasta Fokus Kredit)
+
+Catatan: daftar ini merangkum referensi eksternal yang dipakai untuk menilai kesesuaian fitur prototipe bank swasta dengan praktik kredit/OJK. Semua tautan diambil dari situs resmi OJK atau sumber pendukung yang disebutkan.
+
+1. POJK Nomor 40/POJK.03/2019 tentang Penilaian Kualitas Aset Bank Umum
+   Instansi: Otoritas Jasa Keuangan (OJK)
+   URL: https://www.ojk.go.id/id/regulasi/Documents/Pages/Penilaian-Kualitas-Aset-Bank-Umum/pojk%2040-2019.pdf
+   Pokok yang diambil: kewajiban bank menilai kualitas aset secara berkala, klasifikasi kolektibilitas (Lancar, Dalam Perhatian Khusus, Kurang Lancar, Diragukan, Macet), pembentukan penyisihan penghapusan aset produktif, serta ketentuan penghapusan piutang dan restrukturisasi.
+   Relevansi ke fitur: dasar kolektibilitas berbasis DPD pada `LnsServicingService`, penghentian akrual bunga untuk kredit tidak lancar, syarat penghapusan piutang hanya untuk kualitas Macet, dan kebijakan restrukturisasi yang tidak otomatis memperbaiki kolektibilitas.
+
+2. POJK Nomor 42/POJK.03/2017 tentang Kewajiban Penyusunan dan Pelaksanaan Kebijakan Perkreditan atau Pembiayaan Bank bagi Bank Umum
+   Instansi: Otoritas Jasa Keuangan (OJK)
+   URL: https://www.ojk.go.id/id/kanal/perbankan/regulasi/peraturan-ojk/Documents/Pages/POJK-tentang-Kewajiban-Penyusunan-dan-Pelaksanaan-Kebijakan-Perkreditan-atau-Pembiayaan-Bank-bagi-Bank-Umum/SAL%20POJK%2042%20-%20PPKPB.pdf
+   Pokok yang diambil: kebijakan perkreditan wajib mencakup prinsip kehati-hatian, analisis kelayakan kredit, penilaian jaminan/agunan, pemantauan kredit, serta penanganan kredit bermasalah.
+   Relevansi ke fitur: scoring kelayakan (kolektibilitas, pekerjaan, penghasilan, riwayat kredit) dan penilaian LTV/agunan di modul analisis kredit.
+
+3. POJK Nomor 11 Tahun 2024 tentang Pelaporan dan Permintaan Informasi Debitur melalui Sistem Layanan Informasi Keuangan (SLIK)
+   Instansi: Otoritas Jasa Keuangan (OJK)
+   URL: https://www.ojk.go.id/id/regulasi/Documents/Pages/Perubahan-Kedua-POJK-Nomor-18-2017-tentang-Pelaporan-dan-Permintaan-Informasi-Debitur-melalui-SLIK/POJK%2011%20Tahun%202024%20Pelaporan%20dan%20Permintaan%20Informasi%20Debitur%20Melalui%20SLIK.pdf
+   Pokok yang diambil: pelaporan dan permintaan informasi debitur melalui SLIK, termasuk pemutakhiran data dan pemanfaatan informasi riwayat kredit.
+   Relevansi ke fitur: data `credit_histories` nasabah dan kriteria riwayat kredit dalam scoring; integrasi SLIK penuh di luar cakupan prototipe akademik.
+
+4. POJK Nomor 8 Tahun 2023 tentang Penerapan Program Anti Pencucian Uang, Pencegahan Pendanaan Terorisme, dan Pencegahan Pendanaan Proliferasi Senjata Pemusnah Massal di Sektor Jasa Keuangan
+   Instansi: Otoritas Jasa Keuangan (OJK)
+   URL: https://ojk.go.id/apu-ppt/id/peraturan/pojk/Documents/POJK%208-2023%20-%20APU%20PPT%20dan%20PPPSPM%20di%20SJK.pdf
+   Pokok yang diambil: kewajiban identifikasi nasabah, verifikasi identitas (KYC/CDD), skrining PEP/sanksi, penilaian risiko, dan pemantauan berkelanjutan.
+   Relevansi ke fitur: checklist KYC/AML pada `CisService`, gate kelayakan kredit sebelum pengajuan, serta aksi verifikasi KYC dan skrining AML di back-office.
+
+5. POJK Nomor 32/POJK.03/2018 tentang Batas Maksimum Pemberian Kredit dan Penyediaan Dana Besar bagi Bank Umum
+   Instansi: Otoritas Jasa Keuangan (OJK)
+   URL: https://www.ojk.go.id/id/regulasi/Documents/Pages/Batas-Maksimum-Pemberian-Kredit-dan-Penyediaan-Dana-Besar-Bagi-Bank-Umum/pojk%2032-2018.pdf
+   Pokok yang diambil: batas pemberian kredit kepada pihak terkait dan debitur besar, serta pengendalian konsentrasi kredit.
+   Relevansi ke fitur: referensi kebijakan limit/konsentrasi kredit; implementasi BMPK penuh dinyatakan di luar cakupan prototipe.
+
+6. SEOJK Nomor 35/SEOJK.03/2017 tentang Pedoman Standar Sistem Pengendalian Intern bagi Bank Umum
+   Instansi: Otoritas Jasa Keuangan (OJK)
+   URL: https://www.ojk.go.id/id/regulasi/Documents/Pages/SEOJK-tentang-Pedoman-Standar-Sistem-Pengendalian-Intern-bagi-Bank-Umum/seojk%2035-2017.pdf
+   Pokok yang diambil: pemisahan fungsi (four-eyes), otorisasi berjenjang, dan pengendalian internal pada proses perkreditan.
+   Relevansi ke fitur: four-eyes approval berjenjang, pemisahan aktor pencatatan akad dan pencairan, penghapusan permission `lns.reverse` dari Teller, serta audit trail.
+
+7. POJK Nomor 22 Tahun 2023 tentang Pelindungan Konsumen dan Masyarakat di Sektor Jasa Keuangan
+   Instansi: Otoritas Jasa Keuangan (OJK)
+   URL: https://ojk.go.id/id/regulasi/Documents/Pages/Pelindungan-Konsumen-dan-Masyarakat-di-Sektor-Jasa-Keuangan/POJK%2022%20Tahun%202023%20Pelindungan%20Konsumen%20dan%20Masyarakat%20di%20Sektor%20Jasa%20Keuangan.pdf
+   Pokok yang diambil: hak konsumen atas informasi dan persetujuan (consent), perlindungan data pribadi, transparansi produk, serta mekanisme pengaduan.
+   Relevansi ke fitur: checkbox syarat dan kebijakan privasi pada registrasi channel/mobile dan rencana penyimpanan consent secara eksplisit (P1).

@@ -19,8 +19,10 @@ class DashboardPage extends ConsumerWidget {
     final profileAsync = ref.watch(profileProvider);
     final loansAsync = ref.watch(loansProvider);
     final nextInstallmentAsync = ref.watch(nextInstallmentProvider);
+    final notificationsAsync = ref.watch(notificationsProvider);
 
     final userName = profileAsync.value?.name ?? 'Nasabah';
+    final notifications = notificationsAsync.value ?? const <LoanNotification>[];
     final loans = loansAsync.value ?? const <Loan>[];
     final outstanding = loans
         .where((loan) => loan.isActive)
@@ -42,6 +44,7 @@ class DashboardPage extends ConsumerWidget {
               ref.invalidate(loansProvider);
               ref.invalidate(profileProvider);
               ref.invalidate(nextInstallmentProvider);
+              ref.invalidate(notificationsProvider);
               await ref.read(loansProvider.future);
             },
             child: ListView(
@@ -71,6 +74,22 @@ class DashboardPage extends ConsumerWidget {
                   icon: const Icon(Icons.add_rounded, size: 20),
                   label: const Text('Ajukan Kredit'),
                 ),
+                if (notifications.isNotEmpty) ...[
+                  const SizedBox(height: 28),
+                  SectionHeader(
+                    'Notifikasi',
+                    subtitle: '${notifications.length} pemberitahuan',
+                  ),
+                  AppCard(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    children: [
+                      for (var i = 0; i < notifications.take(3).length; i++) ...[
+                        if (i != 0) const ListDivider(indent: 16),
+                        _NotificationRow(notification: notifications[i]),
+                      ],
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 28),
                 const SectionHeader(
                   'Layanan',
@@ -357,6 +376,74 @@ class _NextInstallmentFooter extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _NotificationRow extends StatelessWidget {
+  const _NotificationRow({required this.notification});
+
+  final LoanNotification notification;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: notification.isUnread
+                  ? AppTheme.lime
+                  : AppTheme.surfaceAlt,
+              border: Border.all(color: AppTheme.ink, width: 1.1),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.notifications_active_outlined,
+              size: 18,
+              color: AppTheme.ink,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        notification.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    StatusChip(notification.status),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  notification.message,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.typeCaption,
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

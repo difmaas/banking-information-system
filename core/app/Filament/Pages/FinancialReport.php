@@ -20,6 +20,10 @@ class FinancialReport extends Page
 
     protected static ?string $navigationLabel = 'Laporan Keuangan';
 
+    protected static ?string $title = 'Laporan Keuangan';
+
+    protected ?string $subheading = 'Neraca saldo, buku besar, dan ringkasan kinerja keuangan.';
+
     public string $from = '';
 
     public string $to = '';

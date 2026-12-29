@@ -68,6 +68,21 @@ class StubCoreGateway implements CoreGateway
         ], $data);
     }
 
+    public function getCustomerNotifications(int $customerId): array
+    {
+        return [
+            [
+                'id' => 1,
+                'loan_id' => 1,
+                'status' => 'Jatuh Tempo',
+                'title' => 'Pengingat Angsuran #1 - '.now()->addDays(2)->toDateString(),
+                'message' => 'Angsuran ke-1 sebesar Rp 1.354.167 jatuh tempo dalam 2 hari.',
+                'read_at' => null,
+                'created_at' => now()->toISOString(),
+            ],
+        ];
+    }
+
     public function getCustomerCreditHistory(int $customerId): array
     {
         return [

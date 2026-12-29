@@ -51,7 +51,7 @@ class RolePermissionSeeder extends Seeder
             'StafKredit' => ['cis.view', 'cis.kyc', 'lns.view', 'lns.verify'],
             'AnalisKredit' => ['cis.view', 'lns.view', 'lns.analyze'],
             'Komite' => ['cis.view', 'lns.view', 'lns.approve', 'lns.reverse', 'lns.restructure', 'lns.write_off', 'gls.view', 'reports.view'],
-            'Teller' => ['cis.view', 'lns.view', 'lns.disburse', 'lns.payment', 'lns.reverse'],
+            'Teller' => ['cis.view', 'lns.view', 'lns.disburse', 'lns.payment'],
         ];
 
         foreach ($roles as $name => $rolePermissions) {
@@ -67,6 +67,7 @@ class RolePermissionSeeder extends Seeder
             'komite2@bis.test' => ['Komite 2', 'Komite'],
             'komite3@bis.test' => ['Komite 3', 'Komite'],
             'teller@bis.test' => ['Teller', 'Teller'],
+            'teller2@bis.test' => ['Teller 2', 'Teller'],
         ];
 
         foreach ($users as $email => [$name, $role]) {

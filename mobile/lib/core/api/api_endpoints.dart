@@ -11,6 +11,7 @@ class ApiEndpoints {
   static const String documents = '/me/documents';
   static const String documentRequirements = '/me/documents/requirements';
   static const String creditHistory = '/me/credit-history';
+  static const String notifications = '/me/notifications';
 
   static const String products = '/products';
   static const String loans = '/loans';

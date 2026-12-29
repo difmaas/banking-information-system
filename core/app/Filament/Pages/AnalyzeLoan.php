@@ -7,6 +7,7 @@ use App\Modules\Lns\Services\LnsService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -27,6 +28,10 @@ class AnalyzeLoan extends Page implements HasTable
     protected static string|\UnitEnum|null $navigationGroup = 'LNS';
 
     protected static ?string $navigationLabel = 'Analisis Kelayakan';
+
+    protected static ?string $title = 'Analisis Kelayakan';
+
+    protected ?string $subheading = 'Input hasil survei dan jaminan untuk menilai kelayakan pengajuan.';
 
     public static function canAccess(): bool
     {
@@ -71,6 +76,10 @@ class AnalyzeLoan extends Page implements HasTable
                             ->label('Data Jaminan')
                             ->required()
                             ->rows(3),
+                        TextInput::make('collateral_value')
+                            ->label('Nilai Jaminan (Rp)')
+                            ->numeric()
+                            ->minValue(0),
                     ])
                     ->action(function (Loan $record, array $data): void {
                         $result = app(LnsService::class)->analyze($record->id, auth()->id(), $data);

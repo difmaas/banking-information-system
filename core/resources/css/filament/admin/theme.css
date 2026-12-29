@@ -2,6 +2,42 @@
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';
+@source '../../../../resources/views/components/**/*';
+
+@theme {
+    --color-bis-ink: #0b0f19;
+    --color-bis-ink-soft: #1e293b;
+    --color-bis-paper: #f7f6f2;
+    --color-bis-surface: #ffffff;
+    --color-bis-muted: #f1f0ea;
+    --color-bis-muted-foreground: #5b6472;
+    --color-bis-line: #e4e2da;
+    --color-bis-lime: #c8f169;
+    --color-bis-lime-tint: #eefbd0;
+    --color-bis-sky: #9ad9f7;
+    --color-bis-sky-tint: #e3f4fd;
+    --color-bis-pink: #f472b6;
+    --color-bis-pink-tint: #fce7f3;
+}
+
+:root {
+    --bis-ink: #0b0f19;
+    --bis-ink-soft: #1e293b;
+    --bis-paper: #f7f6f2;
+    --bis-surface: #ffffff;
+    --bis-muted: #f1f0ea;
+    --bis-muted-foreground: #5b6472;
+    --bis-line: #e4e2da;
+    --bis-line-soft: #efede7;
+    --bis-lime: #c8f169;
+    --bis-lime-tint: #eefbd0;
+    --bis-sky: #9ad9f7;
+    --bis-sky-tint: #e3f4fd;
+    --bis-pink: #f472b6;
+    --bis-pink-tint: #fce7f3;
+    --bis-shadow-xs: 0 1px 2px rgb(11 15 25 / 0.04);
+    --bis-shadow-soft: 0 1px 2px rgb(11 15 25 / 0.04), 0 10px 30px -24px rgb(11 15 25 / 0.25);
+}
 
 @layer base {
     html.fi,
@@ -13,29 +49,1043 @@
         font-variant-numeric: tabular-nums;
     }
 
-    .fi-body {
-        background-color: #f6f8fb;
+    ::selection {
+        background-color: var(--bis-lime);
+        color: var(--bis-ink);
     }
 }
 
 @layer components {
+    /* ============================================================
+       Brand
+       ============================================================ */
+    .bis-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.65rem;
+        line-height: 1;
+    }
+
+    .bis-brand-mark {
+        display: inline-flex;
+        height: 2.25rem;
+        width: 2.25rem;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0.75rem;
+        background-color: var(--bis-ink);
+        color: var(--bis-lime);
+        font-size: 0.95rem;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        box-shadow: var(--bis-shadow-xs);
+    }
+
+    .bis-brand-text {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        min-width: 0;
+    }
+
+    .bis-brand-wordmark {
+        font-size: 1rem;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        color: var(--bis-ink);
+        white-space: nowrap;
+    }
+
+    .bis-brand-wordmark-muted {
+        font-weight: 600;
+        color: var(--bis-muted-foreground);
+    }
+
+    .bis-brand-sub {
+        font-size: 0.625rem;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--bis-muted-foreground);
+        white-space: nowrap;
+    }
+
+    .fi-sidebar .bis-brand-wordmark {
+        color: #ffffff;
+    }
+
+    .fi-sidebar .bis-brand-wordmark-muted {
+        color: var(--bis-lime);
+    }
+
+    .fi-sidebar .bis-brand-sub {
+        color: rgb(255 255 255 / 0.5);
+    }
+
+    .fi-sidebar .bis-brand-mark {
+        background-color: var(--bis-lime);
+        color: var(--bis-ink);
+        box-shadow: none;
+    }
+
+    /* ============================================================
+       Shell: paper canvas + ink sidebar + clean topbar
+       ============================================================ */
+    .fi-body {
+        background-color: var(--bis-paper);
+        color: var(--bis-ink);
+    }
+
     .fi-body .fi-sidebar {
-        background-color: #ffffff;
-        border-inline-end: 1px solid #dce4ef;
+        background-color: var(--bis-ink);
+        border-inline-end: none;
+        color: #ffffff;
     }
 
     .fi-body .fi-sidebar.fi-sidebar-open {
         box-shadow: none;
     }
 
-    .fi-section:not(.fi-section-not-contained),
-    .fi-wi-stats-overview-stat,
-    .fi-simple-main {
-        border-radius: 0.5rem;
-        box-shadow: 0 0 0 1px #dce4ef, 0 1px 2px rgb(15 23 42 / 0.04);
+    .fi-body .fi-sidebar-header {
+        background-color: var(--bis-ink);
+        border-bottom: 1px solid rgb(255 255 255 / 0.08);
+        box-shadow: none;
     }
 
-    .fi-page-header-heading {
+    .fi-sidebar-header .fi-icon-btn {
+        color: rgb(255 255 255 / 0.65);
+    }
+
+    .fi-sidebar-header .fi-icon-btn:hover {
+        background-color: rgb(255 255 255 / 0.08);
+        color: #ffffff;
+    }
+
+    .fi-sidebar-nav {
+        padding: 1.25rem 0.9rem;
+    }
+
+    .fi-sidebar-nav-groups {
+        gap: 1.5rem;
+    }
+
+    .fi-sidebar-group-label {
+        color: rgb(255 255 255 / 0.45);
+        font-size: 0.625rem;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+    }
+
+    .fi-sidebar-group-btn {
+        color: rgb(255 255 255 / 0.45);
+    }
+
+    .fi-sidebar-group-btn .fi-icon {
+        color: currentColor;
+    }
+
+    .fi-sidebar-item-btn {
+        border-radius: 0.75rem;
+        gap: 0.65rem;
+        padding: 0.55rem 0.7rem;
+        color: rgb(255 255 255 / 0.7);
+        transition:
+            background-color 0.15s ease,
+            color 0.15s ease;
+    }
+
+    .fi-sidebar-item-btn > .fi-icon {
+        color: rgb(255 255 255 / 0.55);
+    }
+
+    .fi-sidebar-item-label {
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: inherit;
+    }
+
+    .fi-sidebar-item-btn:hover,
+    .fi-sidebar-item-btn:focus-visible {
+        background-color: rgb(255 255 255 / 0.07);
+        color: #ffffff;
+    }
+
+    .fi-sidebar-item-btn:hover > .fi-icon,
+    .fi-sidebar-item-btn:focus-visible > .fi-icon {
+        color: var(--bis-lime);
+    }
+
+    .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+        background-color: var(--bis-lime);
+        color: var(--bis-ink);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+    }
+
+    .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon,
+    .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label {
+        color: var(--bis-ink);
+    }
+
+    .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-badge {
+        border-color: rgb(11 15 25 / 0.2);
+    }
+
+    .fi-sidebar-footer {
+        border-top: 1px solid rgb(255 255 255 / 0.08);
+    }
+
+    .fi-sidebar-footer .fi-icon-btn {
+        color: rgb(255 255 255 / 0.6);
+    }
+
+    .fi-sidebar-footer .fi-icon-btn:hover {
+        background-color: rgb(255 255 255 / 0.08);
+        color: #ffffff;
+    }
+
+    .fi-topbar {
+        background-color: rgb(255 255 255 / 0.88);
+        backdrop-filter: blur(10px);
+        border-bottom: 1px solid var(--bis-line);
+        box-shadow: 0 1px 0 var(--bis-line);
+    }
+
+    .fi-topbar > nav {
+        min-height: 3.75rem;
+    }
+
+    .fi-topbar .fi-icon-btn {
+        color: var(--bis-muted-foreground);
+        border-radius: 0.65rem;
+    }
+
+    .fi-topbar .fi-icon-btn:hover {
+        background-color: var(--bis-muted);
+        color: var(--bis-ink);
+    }
+
+    .fi-topbar .fi-dropdown-panel {
+        border-radius: 0.9rem;
+        border: 1px solid var(--bis-line);
+        box-shadow: var(--bis-shadow-soft);
+    }
+
+    .fi-main {
+        padding-bottom: 2rem;
+    }
+
+    .fi-header {
+        gap: 1rem;
+    }
+
+    .fi-header-heading {
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        color: var(--bis-ink);
+    }
+
+    .fi-header-subheading {
+        font-size: 0.875rem;
+        font-weight: 400;
+        color: var(--bis-muted-foreground);
+        max-width: 42rem;
+    }
+
+    .fi-breadcrumbs-item-label {
+        font-size: 0.75rem;
+        color: var(--bis-muted-foreground);
+    }
+
+    .fi-breadcrumbs-item-label.fi-active {
+        color: var(--bis-ink);
+        font-weight: 600;
+    }
+
+    /* ============================================================
+       Surfaces: cards, sections, widgets, tables
+       ============================================================ */
+    .fi-body .fi-section:not(.fi-section-not-contained),
+    .fi-body .fi-wi-stats-overview-stat,
+    .fi-body .fi-simple-main,
+    .fi-body .fi-ta-ctn,
+    .fi-body .fi-modal-window,
+    .fi-body .fi-dropdown-panel,
+    .fi-body .fi-tabs:not(.fi-contained) {
+        border-radius: 1.1rem;
+        border: 1px solid var(--bis-line);
+        background-color: var(--bis-surface);
+        box-shadow: var(--bis-shadow-soft);
+    }
+
+    .fi-body .fi-section.fi-aside > .fi-section-content-ctn {
+        border: 0;
+        box-shadow: none;
+    }
+
+    .fi-body .fi-section-content-ctn {
+        background: transparent;
+    }
+
+    .fi-section-header {
+        gap: 0.35rem;
+    }
+
+    .fi-section-header-heading {
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--bis-ink);
+    }
+
+    .fi-section-header-description {
+        font-size: 0.8125rem;
+        color: var(--bis-muted-foreground);
+    }
+
+    .fi-wi-stats-overview-stat {
+        overflow: hidden;
+        padding: 1.1rem 1.25rem;
+    }
+
+    .fi-wi-stats-overview-stat-content {
+        gap: 0.35rem;
+    }
+
+    .fi-wi-stats-overview-stat-label {
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--bis-muted-foreground);
+    }
+
+    .fi-wi-stats-overview-stat-value {
+        font-size: 1.35rem;
+        font-weight: 700;
         letter-spacing: -0.02em;
+        color: var(--bis-ink);
+    }
+
+    .fi-wi-stats-overview-stat-description {
+        font-size: 0.72rem;
+        color: var(--bis-muted-foreground);
+    }
+
+    .fi-wi-chart .fi-section-content-ctn {
+        padding-top: 0.5rem;
+    }
+
+    /* ============================================================
+       Filament tables
+       ============================================================ */
+    .fi-body .fi-ta-ctn {
+        overflow: hidden;
+    }
+
+    .fi-ta-header,
+    .fi-ta-header-toolbar {
+        gap: 0.75rem;
+        padding: 0.85rem 1.1rem;
+        border-color: var(--bis-line);
+    }
+
+    .fi-ta-header-heading {
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--bis-ink);
+    }
+
+    .fi-ta-header-description {
+        font-size: 0.78rem;
+        color: var(--bis-muted-foreground);
+    }
+
+    .fi-ta-table {
+        font-size: 0.8125rem;
+    }
+
+    .fi-ta-header-cell {
+        background-color: #fbfaf7;
+        color: var(--bis-muted-foreground);
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        border-bottom: 1px solid var(--bis-line);
+    }
+
+    .fi-ta-row {
+        border-bottom: 1px solid var(--bis-line-soft);
+        transition: background-color 0.12s ease;
+    }
+
+    .fi-ta-row:last-child {
+        border-bottom: 0;
+    }
+
+    .fi-ta-row:hover,
+    .fi-ta-row.fi-clickable:hover {
+        background-color: #fbfaf7;
+    }
+
+    .fi-ta-row.fi-selected {
+        background-color: var(--bis-lime-tint);
+    }
+
+    .fi-ta-cell {
+        color: var(--bis-ink);
+    }
+
+    .fi-ta-empty-state {
+        padding-block: 2.5rem;
+    }
+
+    .fi-ta-empty-state-heading {
+        font-weight: 700;
+        color: var(--bis-ink);
+    }
+
+    .fi-ta-empty-state-description {
+        color: var(--bis-muted-foreground);
+    }
+
+    .fi-ta-filter-indicators {
+        background-color: var(--bis-muted);
+        border-bottom: 1px solid var(--bis-line);
+    }
+
+    .fi-pagination {
+        border-top: 1px solid var(--bis-line);
+        padding: 0.75rem 1rem;
+    }
+
+    .fi-pagination-items,
+    .fi-pagination-item-btn {
+        border-radius: 0.6rem;
+    }
+
+    .fi-pagination-item.fi-active .fi-pagination-item-btn {
+        background-color: var(--bis-ink);
+        color: #ffffff;
+    }
+
+    /* ============================================================
+       Buttons
+       ============================================================ */
+    .fi-body .fi-btn {
+        border-radius: 0.75rem;
+        font-weight: 600;
+        letter-spacing: -0.005em;
+        transition:
+            background-color 0.15s ease,
+            border-color 0.15s ease,
+            color 0.15s ease,
+            box-shadow 0.15s ease,
+            transform 0.15s ease;
+    }
+
+    .fi-body .fi-btn:active {
+        transform: translateY(1px);
+    }
+
+    .fi-body .fi-btn:focus-visible {
+        outline: 2px solid var(--bis-lime);
+        outline-offset: 2px;
+    }
+
+    .fi-body .fi-btn.fi-color-primary:not(.fi-outlined) {
+        background-color: var(--bis-ink);
+        color: #ffffff;
+        border: 1px solid var(--bis-ink);
+        box-shadow: 0 1px 2px rgb(11 15 25 / 0.12);
+    }
+
+    .fi-body .fi-btn.fi-color-primary:not(.fi-outlined):hover {
+        background-color: var(--bis-ink-soft);
+        border-color: var(--bis-ink-soft);
+        color: #ffffff;
+    }
+
+    .fi-body .fi-btn.fi-color-primary.fi-outlined {
+        background-color: transparent;
+        border: 1px solid var(--bis-ink);
+        color: var(--bis-ink);
+    }
+
+    .fi-body .fi-btn.fi-color-primary.fi-outlined:hover {
+        background-color: var(--bis-ink);
+        color: #ffffff;
+    }
+
+    .fi-body .fi-btn.fi-outlined:not(.fi-color-primary) {
+        background-color: var(--bis-surface);
+        border: 1px solid var(--bis-line);
+        color: var(--bis-ink);
+    }
+
+    .fi-body .fi-btn.fi-outlined:not(.fi-color-primary):hover {
+        background-color: var(--bis-muted);
+        border-color: #d8d5cc;
+    }
+
+    .fi-body .fi-icon-btn {
+        border-radius: 0.65rem;
+    }
+
+    /* ============================================================
+       Form controls, tabs, badges, modals, overlays
+       ============================================================ */
+    .fi-body .fi-input-wrp {
+        border-radius: 0.8rem;
+        border: 1px solid var(--bis-line);
+        background-color: var(--bis-surface);
+        box-shadow: none;
+    }
+
+    .fi-body .fi-input-wrp:focus-within {
+        border-color: var(--bis-ink);
+        box-shadow: 0 0 0 3px rgb(11 15 25 / 0.08) !important;
+    }
+
+    .fi-body .fi-input-wrp.fi-invalid {
+        border-color: #dc2626;
+    }
+
+    .fi-input {
+        color: var(--bis-ink);
+        font-size: 0.875rem;
+    }
+
+    .fi-input::placeholder {
+        color: #9a9da4;
+    }
+
+    .fi-select-input,
+    .fi-textarea-input {
+        color: var(--bis-ink);
+    }
+
+    .fi-fo-field-label-content {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--bis-ink);
+    }
+
+    .fi-fo-field-wrp-helper-text {
+        color: var(--bis-muted-foreground);
+    }
+
+    .fi-checkbox-input,
+    .fi-radio-input {
+        border-radius: 0.35rem;
+        border-color: #cfccc2;
+    }
+
+    .fi-tabs {
+        border-radius: 0.9rem;
+        padding: 0.25rem;
+        background-color: var(--bis-muted);
+    }
+
+    .fi-tabs-item {
+        border-radius: 0.65rem;
+        font-weight: 600;
+        font-size: 0.8125rem;
+    }
+
+    .fi-tabs-item.fi-active {
+        background-color: var(--bis-surface);
+        color: var(--bis-ink);
+        box-shadow: var(--bis-shadow-xs);
+    }
+
+    .fi-badge {
+        border-radius: 999px;
+        border: 1px solid rgb(11 15 25 / 0.08);
+        font-size: 0.6875rem;
+        font-weight: 700;
+        letter-spacing: 0;
+    }
+
+    .fi-modal-window {
+        overflow: hidden;
+    }
+
+    .fi-modal-header {
+        border-bottom: 1px solid var(--bis-line);
+        padding-bottom: 0.9rem;
+    }
+
+    .fi-modal-heading {
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--bis-ink);
+    }
+
+    .fi-modal-description {
+        color: var(--bis-muted-foreground);
+    }
+
+    .fi-modal-footer {
+        border-top: 1px solid var(--bis-line);
+        padding-top: 0.9rem;
+    }
+
+    .fi-dropdown-list-item {
+        border-radius: 0.6rem;
+        font-size: 0.8125rem;
+    }
+
+    .fi-dropdown-list-item:hover {
+        background-color: var(--bis-muted);
+    }
+
+    .fi-no-notification {
+        border-radius: 0.9rem;
+        border: 1px solid var(--bis-line);
+        box-shadow: var(--bis-shadow-soft);
+    }
+
+    .fi-simple-layout {
+        background-color: var(--bis-paper);
+        background-image:
+            radial-gradient(60rem 30rem at 85% -10%, rgb(200 241 105 / 0.28), transparent 60%),
+            radial-gradient(50rem 30rem at -10% 110%, rgb(154 217 247 / 0.22), transparent 60%);
+    }
+
+    .fi-simple-header .fi-logo {
+        margin-bottom: 0.5rem;
+    }
+
+    .fi-simple-header .bis-brand-mark {
+        height: 2.75rem;
+        width: 2.75rem;
+        font-size: 1.15rem;
+        border-radius: 0.9rem;
+    }
+
+    .fi-simple-header .bis-brand-wordmark {
+        font-size: 1.25rem;
+    }
+
+    .fi-simple-main {
+        border-radius: 1.25rem;
+        padding: 1.75rem;
+        border: 1px solid var(--bis-line);
+        background-color: rgb(255 255 255 / 0.92);
+        box-shadow: 0 1px 2px rgb(11 15 25 / 0.04), 0 24px 60px -36px rgb(11 15 25 / 0.35);
+    }
+
+    @media (min-width: 640px) {
+        .fi-simple-main {
+            padding: 2.25rem;
+        }
+    }
+
+    .fi-simple-header-heading {
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        color: var(--bis-ink);
+    }
+
+    .fi-simple-header-subheading {
+        color: var(--bis-muted-foreground);
+        font-size: 0.875rem;
+    }
+
+    /* ============================================================
+       Reusable core components (custom pages / partials)
+       ============================================================ */
+    .bis-page {
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+    }
+
+    .bis-eyebrow {
+        font-size: 0.625rem;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--bis-muted-foreground);
+    }
+
+    .bis-card {
+        background-color: var(--bis-surface);
+        border: 1px solid var(--bis-line);
+        border-radius: 1.15rem;
+        box-shadow: var(--bis-shadow-soft);
+        overflow: hidden;
+    }
+
+    .bis-card-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid var(--bis-line);
+        background-color: var(--bis-surface);
+    }
+
+    .bis-card-body {
+        padding: 1.25rem;
+    }
+
+    .bis-card-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 1rem 1.25rem;
+        border-top: 1px solid var(--bis-line);
+        background-color: #fbfaf7;
+    }
+
+    @media (min-width: 640px) {
+        .bis-card-header {
+            padding: 1.05rem 1.5rem;
+        }
+
+        .bis-card-body {
+            padding: 1.5rem;
+        }
+
+        .bis-card-footer {
+            padding: 1rem 1.5rem;
+        }
+    }
+
+    .bis-card-title {
+        font-size: 0.9375rem;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+        color: var(--bis-ink);
+    }
+
+    .bis-card-desc {
+        margin-top: 0.2rem;
+        font-size: 0.75rem;
+        color: var(--bis-muted-foreground);
+    }
+
+    .bis-stat {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--bis-line);
+        border-radius: 1rem;
+        background-color: var(--bis-surface);
+        padding: 1rem 1.15rem 1rem 1.35rem;
+        box-shadow: var(--bis-shadow-xs);
+    }
+
+    .bis-stat::before {
+        content: '';
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 0;
+        width: 4px;
+        background-color: var(--bis-accent, var(--bis-line));
+    }
+
+    .bis-accent-lime {
+        --bis-accent: var(--bis-lime);
+    }
+
+    .bis-accent-sky {
+        --bis-accent: var(--bis-sky);
+    }
+
+    .bis-accent-pink {
+        --bis-accent: var(--bis-pink);
+    }
+
+    .bis-accent-ink {
+        --bis-accent: var(--bis-ink);
+    }
+
+    .bis-stat-label {
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--bis-muted-foreground);
+    }
+
+    .bis-stat-value {
+        margin-top: 0.35rem;
+        font-size: 1.3rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--bis-ink);
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+    }
+
+    .bis-stat-note {
+        margin-top: 0.2rem;
+        font-size: 0.72rem;
+        color: var(--bis-muted-foreground);
+    }
+
+    .bis-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        padding: 0.18rem 0.55rem;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        line-height: 1.4;
+        white-space: nowrap;
+    }
+
+    .bis-pill-lime {
+        background-color: var(--bis-lime-tint);
+        border-color: #d9f99d;
+        color: #365314;
+    }
+
+    .bis-pill-success {
+        background-color: #ecfdf3;
+        border-color: #bbf7d0;
+        color: #15803d;
+    }
+
+    .bis-pill-warning {
+        background-color: #fffbeb;
+        border-color: #fde68a;
+        color: #b45309;
+    }
+
+    .bis-pill-danger {
+        background-color: #fef2f2;
+        border-color: #fecaca;
+        color: #b91c1c;
+    }
+
+    .bis-pill-info {
+        background-color: #eff6ff;
+        border-color: #bae6fd;
+        color: #0369a1;
+    }
+
+    .bis-pill-neutral {
+        background-color: var(--bis-muted);
+        border-color: var(--bis-line);
+        color: var(--bis-muted-foreground);
+    }
+
+    .bis-table-wrap {
+        overflow-x: auto;
+    }
+
+    .bis-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.8125rem;
+    }
+
+    .bis-table thead th {
+        border-bottom: 1px solid var(--bis-line);
+        background-color: #fbfaf7;
+        padding: 0.65rem 1.25rem;
+        text-align: left;
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--bis-muted-foreground);
+        white-space: nowrap;
+    }
+
+    .bis-table tbody td {
+        border-bottom: 1px solid var(--bis-line-soft);
+        padding: 0.75rem 1.25rem;
+        vertical-align: middle;
+        color: var(--bis-ink);
+    }
+
+    .bis-table tbody tr:last-child td {
+        border-bottom: 0;
+    }
+
+    .bis-table tbody tr:hover td {
+        background-color: #fbfaf7;
+    }
+
+    .bis-table tfoot td {
+        border-top: 1px solid var(--bis-line);
+        background-color: #fbfaf7;
+        padding: 0.75rem 1.25rem;
+        font-weight: 700;
+        color: var(--bis-ink);
+    }
+
+    .bis-table .bis-num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .bis-input {
+        height: 2.5rem;
+        width: 100%;
+        border-radius: 0.8rem;
+        border: 1px solid var(--bis-line);
+        background-color: var(--bis-surface);
+        padding: 0 0.85rem;
+        font-size: 0.8125rem;
+        color: var(--bis-ink);
+        outline: none;
+        transition:
+            border-color 0.15s ease,
+            box-shadow 0.15s ease;
+    }
+
+    .bis-input::placeholder {
+        color: #9a9da4;
+    }
+
+    .bis-input:focus {
+        border-color: var(--bis-ink);
+        box-shadow: 0 0 0 3px rgb(11 15 25 / 0.08);
+    }
+
+    .bis-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        border-radius: 0.75rem;
+        border: 1px solid var(--bis-line);
+        background-color: var(--bis-surface);
+        padding: 0.55rem 0.95rem;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--bis-ink);
+        transition:
+            background-color 0.15s ease,
+            border-color 0.15s ease,
+            color 0.15s ease,
+            transform 0.15s ease;
+        cursor: pointer;
+    }
+
+    .bis-btn:hover {
+        background-color: var(--bis-muted);
+        border-color: #d8d5cc;
+    }
+
+    .bis-btn:active {
+        transform: translateY(1px);
+    }
+
+    .bis-btn:focus-visible {
+        outline: 2px solid var(--bis-lime);
+        outline-offset: 2px;
+    }
+
+    .bis-btn-primary {
+        border-color: var(--bis-ink);
+        background-color: var(--bis-ink);
+        color: #ffffff;
+        box-shadow: 0 1px 2px rgb(11 15 25 / 0.12);
+    }
+
+    .bis-btn-primary:hover {
+        border-color: var(--bis-ink-soft);
+        background-color: var(--bis-ink-soft);
+        color: #ffffff;
+    }
+
+    .bis-btn-lime {
+        border-color: var(--bis-lime);
+        background-color: var(--bis-lime);
+        color: var(--bis-ink);
+    }
+
+    .bis-btn-lime:hover {
+        border-color: #b8e354;
+        background-color: #b8e354;
+    }
+
+    .bis-label {
+        display: block;
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--bis-muted-foreground);
+    }
+
+    .bis-muted {
+        color: var(--bis-muted-foreground);
+    }
+
+    .bis-divider {
+        border: 0;
+        border-top: 1px solid var(--bis-line);
+    }
+
+    .bis-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        padding: 2.5rem 1.25rem;
+        text-align: center;
+        color: var(--bis-muted-foreground);
+        font-size: 0.8125rem;
+    }
+
+    /* ============================================================
+       Print: receipts & reports
+       ============================================================ */
+    @media print {
+        @page {
+            margin: 1.2cm;
+        }
+
+        .fi-sidebar,
+        .fi-topbar,
+        .fi-header,
+        .no-print {
+            display: none !important;
+        }
+
+        body,
+        .fi-body,
+        .fi-main {
+            background: #ffffff !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            max-width: none !important;
+        }
+
+        .fi-main > div {
+            padding: 0 !important;
+        }
+
+        .bis-card {
+            border: 1px solid #c9c6bc !important;
+            box-shadow: none !important;
+            break-inside: avoid;
+        }
+
+        .bis-card-footer {
+            background: #ffffff !important;
+        }
+
+        .bis-pill {
+            border: 1px solid #9a9da4 !important;
+            background: #ffffff !important;
+            color: #111827 !important;
+        }
     }
 }

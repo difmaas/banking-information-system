@@ -61,6 +61,12 @@ class DomainSeeder extends Seeder
             'scoring_weight_credit_history' => ['20', 'Bobot skor kriteria riwayat kredit.'],
             'scoring_min_score' => ['85', 'Skor minimum agar pengajuan direkomendasikan layak.'],
             'max_loan_to_value' => ['80', 'Batas maksimum Loan to Value (LTV) jaminan dalam persen.'],
+            'reminder_days_before_due' => ['3', 'Jumlah hari sebelum jatuh tempo untuk membuat notifikasi pengingat.'],
+            'ppka_rate_lancar' => ['1', 'Tarif PPKA untuk kolektibilitas Lancar dalam persen.'],
+            'ppka_rate_dpk' => ['5', 'Tarif PPKA untuk kolektibilitas Dalam Perhatian Khusus dalam persen.'],
+            'ppka_rate_kurang_lancar' => ['15', 'Tarif PPKA untuk kolektibilitas Kurang Lancar dalam persen.'],
+            'ppka_rate_diragukan' => ['50', 'Tarif PPKA untuk kolektibilitas Diragukan dalam persen.'],
+            'ppka_rate_macet' => ['100', 'Tarif PPKA untuk kolektibilitas Macet dalam persen.'],
         ];
 
         foreach ($parameters as $key => [$value, $description]) {
@@ -78,10 +84,12 @@ class DomainSeeder extends Seeder
             ['1300', 'Piutang Kredit', 'Asset', 'Debit'],
             ['1350', 'Piutang Bunga', 'Asset', 'Debit'],
             ['1360', 'Piutang Denda', 'Asset', 'Debit'],
+            ['1400', 'Cadangan Kerugian Penurunan Nilai (CKPN)', 'Asset', 'Kredit'],
             ['2000', 'Kewajiban Pembayaran Dimuka', 'Liability', 'Kredit'],
             ['4000', 'Pendapatan Bunga', 'Revenue', 'Kredit'],
             ['4100', 'Pendapatan Denda', 'Revenue', 'Kredit'],
             ['5000', 'Beban Penghapusan Piutang', 'Expense', 'Debit'],
+            ['5100', 'Beban Penyisihan Kerugian Kredit', 'Expense', 'Debit'],
         ];
 
         foreach ($accounts as [$code, $name, $type, $normalBalance]) {
@@ -139,6 +147,7 @@ class DomainSeeder extends Seeder
                 'penalty_receivable' => '1360',
                 'advance' => '2000',
             ],
+            'provision' => ['expense' => '5100', 'allowance' => '1400'],
         ];
 
         foreach ($mappings as $event => $roles) {
@@ -279,6 +288,7 @@ class DomainSeeder extends Seeder
         Akad::query()->firstOrCreate(
             ['loan_id' => $loan->id],
             [
+                'recorded_by' => $teller->id,
                 'signer_name' => $customer->name,
                 'signed_at' => now()->subMonths(6),
                 'note' => 'Akad demo nasabah.',
@@ -433,10 +443,10 @@ class DomainSeeder extends Seeder
             );
 
             foreach ([
-                ['Diajukan' => ['Pengajuan diterima', 'Pengajuan kredit #'.$loan->id.' telah diterima.']],
-                ['Verifikasi' => ['Verifikasi selesai', 'Pengajuan kredit #'.$loan->id.' diteruskan ke analis.']],
-                ['Analisis' => ['Analisis selesai', 'Pengajuan kredit #'.$loan->id.' telah dianalisis: Layak.']],
-                ['Disetujui' => ['Pengajuan disetujui', 'Pengajuan kredit #'.$loan->id.' telah disetujui.']],
+                'Diajukan' => ['Pengajuan diterima', 'Pengajuan kredit #'.$loan->id.' telah diterima.'],
+                'Verifikasi' => ['Verifikasi selesai', 'Pengajuan kredit #'.$loan->id.' diteruskan ke analis.'],
+                'Analisis' => ['Analisis selesai', 'Pengajuan kredit #'.$loan->id.' telah dianalisis: Layak.'],
+                'Disetujui' => ['Pengajuan disetujui', 'Pengajuan kredit #'.$loan->id.' telah disetujui.'],
             ] as $stageStatus => [$title, $message]) {
                 $stageOrder = ['Diajukan' => 0, 'Verifikasi' => 1, 'Analisis' => 2, 'Disetujui' => 3];
                 if ($stageOrder[$stageStatus] > $stageOrder[$status]) {

@@ -78,6 +78,11 @@ class ProfileRepository {
     return data.map(CreditHistoryItem.fromJson).toList();
   }
 
+  Future<List<LoanNotification>> getNotifications() async {
+    final data = await _api.getList(ApiEndpoints.notifications);
+    return data.map(LoanNotification.fromJson).toList();
+  }
+
   /// Human-readable size used by the documents list.
   String fileSize(int bytes) {
     if (bytes <= 0) return '-';
