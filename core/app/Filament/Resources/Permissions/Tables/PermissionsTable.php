@@ -11,9 +11,17 @@ class PermissionsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->defaultSort('name')
             ->columns([
-                TextColumn::make('name')->searchable(),
-                TextColumn::make('guard_name')->searchable(),
+                TextColumn::make('name')
+                    ->label('Izin')
+                    ->searchable()
+                    ->sortable()
+                    ->weight('medium'),
+                TextColumn::make('guard_name')
+                    ->label('Guard')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->recordActions([
                 EditAction::make(),

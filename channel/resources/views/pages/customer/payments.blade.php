@@ -92,13 +92,18 @@ new #[Title('Pembayaran')] class extends Component
 
     <x-ui.card class="overflow-hidden">
         @forelse ($payments as $payment)
+            @php
+                $paymentNumbers = ! empty($payment['installment_numbers'])
+                    ? $payment['installment_numbers']
+                    : (isset($payment['installment_number']) ? [$payment['installment_number']] : []);
+            @endphp
             <div class="flex items-center gap-3 border-b border-border px-4 py-4 last:border-0 sm:px-5">
                 <span class="flex size-11 shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-foreground bg-success/15 text-success">
                     <x-lucide-check class="size-5" />
                 </span>
 
                 <div class="min-w-0 flex-1">
-                    <p class="text-sm font-bold">{{ __('Angsuran ke-:number', ['number' => $payment['installment_number']]) }}</p>
+                    <p class="text-sm font-bold">{{ $paymentNumbers === [] ? __('Pembayaran Pinjaman') : __('Angsuran ke-:numbers', ['numbers' => implode(', ', $paymentNumbers)]) }}</p>
                     <p class="mt-0.5 truncate font-mono text-xs font-medium text-muted-foreground">{{ $payment['reference'] }}</p>
                     <p class="mt-0.5 text-xs font-medium text-muted-foreground">{{ $payment['paid_at'] }}</p>
                 </div>

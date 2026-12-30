@@ -5,38 +5,37 @@
 @source '../../../../resources/views/components/**/*';
 
 @theme {
-    --color-bis-ink: #0b0f19;
+    --color-bis-ink: #0f172a;
     --color-bis-ink-soft: #1e293b;
-    --color-bis-paper: #f7f6f2;
+    --color-bis-paper: #f4f5f7;
     --color-bis-surface: #ffffff;
-    --color-bis-muted: #f1f0ea;
-    --color-bis-muted-foreground: #5b6472;
-    --color-bis-line: #e4e2da;
-    --color-bis-lime: #c8f169;
-    --color-bis-lime-tint: #eefbd0;
-    --color-bis-sky: #9ad9f7;
-    --color-bis-sky-tint: #e3f4fd;
-    --color-bis-pink: #f472b6;
-    --color-bis-pink-tint: #fce7f3;
+    --color-bis-muted: #eef1f4;
+    --color-bis-muted-foreground: #64748b;
+    --color-bis-line: #d9dee5;
+    --color-bis-line-soft: #eaeef2;
+    --color-bis-accent: #1e3a5f;
+    --color-bis-accent-soft: #e8eef5;
 }
 
 :root {
-    --bis-ink: #0b0f19;
+    --bis-ink: #0f172a;
     --bis-ink-soft: #1e293b;
-    --bis-paper: #f7f6f2;
+    --bis-paper: #f4f5f7;
     --bis-surface: #ffffff;
-    --bis-muted: #f1f0ea;
-    --bis-muted-foreground: #5b6472;
-    --bis-line: #e4e2da;
-    --bis-line-soft: #efede7;
-    --bis-lime: #c8f169;
-    --bis-lime-tint: #eefbd0;
-    --bis-sky: #9ad9f7;
-    --bis-sky-tint: #e3f4fd;
-    --bis-pink: #f472b6;
-    --bis-pink-tint: #fce7f3;
-    --bis-shadow-xs: 0 1px 2px rgb(11 15 25 / 0.04);
-    --bis-shadow-soft: 0 1px 2px rgb(11 15 25 / 0.04), 0 10px 30px -24px rgb(11 15 25 / 0.25);
+    --bis-muted: #eef1f4;
+    --bis-muted-foreground: #64748b;
+    --bis-line: #d9dee5;
+    --bis-line-soft: #eaeef2;
+    --bis-accent: #1e3a5f;
+    --bis-accent-soft: #e8eef5;
+    --bis-danger: #b91c1c;
+    --bis-danger-soft: #fef2f2;
+    --bis-warning: #92400e;
+    --bis-warning-soft: #fffbeb;
+    --bis-success: #166534;
+    --bis-success-soft: #f0fdf4;
+    --bis-shadow-xs: 0 1px 2px rgb(15 23 42 / 0.04);
+    --bis-shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04);
 }
 
 @layer base {
@@ -50,7 +49,7 @@
     }
 
     ::selection {
-        background-color: var(--bis-lime);
+        background-color: var(--bis-accent-soft);
         color: var(--bis-ink);
     }
 }
@@ -62,50 +61,49 @@
     .bis-brand {
         display: inline-flex;
         align-items: center;
-        gap: 0.65rem;
+        gap: 0.6rem;
         line-height: 1;
     }
 
     .bis-brand-mark {
         display: inline-flex;
-        height: 2.25rem;
-        width: 2.25rem;
+        height: 2rem;
+        width: 2rem;
         flex-shrink: 0;
         align-items: center;
         justify-content: center;
-        border-radius: 0.75rem;
+        border-radius: 0.375rem;
         background-color: var(--bis-ink);
-        color: var(--bis-lime);
-        font-size: 0.95rem;
-        font-weight: 800;
-        letter-spacing: -0.03em;
-        box-shadow: var(--bis-shadow-xs);
+        color: #ffffff;
+        font-size: 0.875rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
     }
 
     .bis-brand-text {
         display: flex;
         flex-direction: column;
-        gap: 0.3rem;
+        gap: 0.2rem;
         min-width: 0;
     }
 
     .bis-brand-wordmark {
-        font-size: 1rem;
-        font-weight: 800;
-        letter-spacing: -0.03em;
+        font-size: 0.9375rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
         color: var(--bis-ink);
         white-space: nowrap;
     }
 
     .bis-brand-wordmark-muted {
-        font-weight: 600;
+        font-weight: 500;
         color: var(--bis-muted-foreground);
     }
 
     .bis-brand-sub {
         font-size: 0.625rem;
-        font-weight: 700;
-        letter-spacing: 0.16em;
+        font-weight: 600;
+        letter-spacing: 0.1em;
         text-transform: uppercase;
         color: var(--bis-muted-foreground);
         white-space: nowrap;
@@ -116,16 +114,16 @@
     }
 
     .fi-sidebar .bis-brand-wordmark-muted {
-        color: var(--bis-lime);
+        color: rgb(255 255 255 / 0.55);
     }
 
     .fi-sidebar .bis-brand-sub {
-        color: rgb(255 255 255 / 0.5);
+        color: rgb(255 255 255 / 0.45);
     }
 
     .fi-sidebar .bis-brand-mark {
-        background-color: var(--bis-lime);
-        color: var(--bis-ink);
+        background-color: rgb(255 255 255 / 0.12);
+        color: #ffffff;
         box-shadow: none;
     }
 
@@ -154,7 +152,7 @@
     }
 
     .fi-sidebar-header .fi-icon-btn {
-        color: rgb(255 255 255 / 0.65);
+        color: rgb(255 255 255 / 0.6);
     }
 
     .fi-sidebar-header .fi-icon-btn:hover {
@@ -163,23 +161,23 @@
     }
 
     .fi-sidebar-nav {
-        padding: 1.25rem 0.9rem;
+        padding: 1rem 0.75rem;
     }
 
     .fi-sidebar-nav-groups {
-        gap: 1.5rem;
+        gap: 1.25rem;
     }
 
     .fi-sidebar-group-label {
-        color: rgb(255 255 255 / 0.45);
+        color: rgb(255 255 255 / 0.4);
         font-size: 0.625rem;
-        font-weight: 700;
-        letter-spacing: 0.16em;
+        font-weight: 600;
+        letter-spacing: 0.1em;
         text-transform: uppercase;
     }
 
     .fi-sidebar-group-btn {
-        color: rgb(255 255 255 / 0.45);
+        color: rgb(255 255 255 / 0.4);
     }
 
     .fi-sidebar-group-btn .fi-icon {
@@ -187,17 +185,17 @@
     }
 
     .fi-sidebar-item-btn {
-        border-radius: 0.75rem;
-        gap: 0.65rem;
-        padding: 0.55rem 0.7rem;
-        color: rgb(255 255 255 / 0.7);
+        border-radius: 0.375rem;
+        gap: 0.5rem;
+        padding: 0.5rem 0.65rem;
+        color: rgb(255 255 255 / 0.72);
         transition:
-            background-color 0.15s ease,
-            color 0.15s ease;
+            background-color 0.12s ease,
+            color 0.12s ease;
     }
 
     .fi-sidebar-item-btn > .fi-icon {
-        color: rgb(255 255 255 / 0.55);
+        color: rgb(255 255 255 / 0.5);
     }
 
     .fi-sidebar-item-label {
@@ -208,28 +206,28 @@
 
     .fi-sidebar-item-btn:hover,
     .fi-sidebar-item-btn:focus-visible {
-        background-color: rgb(255 255 255 / 0.07);
+        background-color: rgb(255 255 255 / 0.06);
         color: #ffffff;
     }
 
     .fi-sidebar-item-btn:hover > .fi-icon,
     .fi-sidebar-item-btn:focus-visible > .fi-icon {
-        color: var(--bis-lime);
+        color: rgb(255 255 255 / 0.8);
     }
 
     .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
-        background-color: var(--bis-lime);
-        color: var(--bis-ink);
-        box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+        background-color: rgb(255 255 255 / 0.1);
+        color: #ffffff;
+        box-shadow: inset 2px 0 0 rgb(255 255 255 / 0.55);
     }
 
     .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon,
     .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label {
-        color: var(--bis-ink);
+        color: #ffffff;
     }
 
     .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-badge {
-        border-color: rgb(11 15 25 / 0.2);
+        border-color: rgb(255 255 255 / 0.2);
     }
 
     .fi-sidebar-footer {
@@ -246,19 +244,18 @@
     }
 
     .fi-topbar {
-        background-color: rgb(255 255 255 / 0.88);
-        backdrop-filter: blur(10px);
+        background-color: var(--bis-surface);
         border-bottom: 1px solid var(--bis-line);
-        box-shadow: 0 1px 0 var(--bis-line);
+        box-shadow: none;
     }
 
     .fi-topbar > nav {
-        min-height: 3.75rem;
+        min-height: 3.5rem;
     }
 
     .fi-topbar .fi-icon-btn {
         color: var(--bis-muted-foreground);
-        border-radius: 0.65rem;
+        border-radius: 0.375rem;
     }
 
     .fi-topbar .fi-icon-btn:hover {
@@ -267,9 +264,9 @@
     }
 
     .fi-topbar .fi-dropdown-panel {
-        border-radius: 0.9rem;
+        border-radius: 0.375rem;
         border: 1px solid var(--bis-line);
-        box-shadow: var(--bis-shadow-soft);
+        box-shadow: 0 8px 24px -12px rgb(15 23 42 / 0.25);
     }
 
     .fi-main {
@@ -281,8 +278,8 @@
     }
 
     .fi-header-heading {
-        font-weight: 800;
-        letter-spacing: -0.03em;
+        font-weight: 700;
+        letter-spacing: -0.015em;
         color: var(--bis-ink);
     }
 
@@ -313,7 +310,7 @@
     .fi-body .fi-modal-window,
     .fi-body .fi-dropdown-panel,
     .fi-body .fi-tabs:not(.fi-contained) {
-        border-radius: 1.1rem;
+        border-radius: 0.5rem;
         border: 1px solid var(--bis-line);
         background-color: var(--bis-surface);
         box-shadow: var(--bis-shadow-soft);
@@ -333,8 +330,8 @@
     }
 
     .fi-section-header-heading {
-        font-weight: 700;
-        letter-spacing: -0.01em;
+        font-weight: 600;
+        letter-spacing: -0.005em;
         color: var(--bis-ink);
     }
 
@@ -345,31 +342,35 @@
 
     .fi-wi-stats-overview-stat {
         overflow: hidden;
-        padding: 1.1rem 1.25rem;
+        padding: 1rem 1.125rem;
     }
 
     .fi-wi-stats-overview-stat-content {
-        gap: 0.35rem;
+        gap: 0.25rem;
     }
 
     .fi-wi-stats-overview-stat-label {
-        font-size: 0.65rem;
-        font-weight: 700;
-        letter-spacing: 0.12em;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
         text-transform: uppercase;
         color: var(--bis-muted-foreground);
     }
 
     .fi-wi-stats-overview-stat-value {
-        font-size: 1.35rem;
-        font-weight: 700;
-        letter-spacing: -0.02em;
+        font-size: 1.25rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
         color: var(--bis-ink);
     }
 
     .fi-wi-stats-overview-stat-description {
-        font-size: 0.72rem;
+        font-size: 0.75rem;
         color: var(--bis-muted-foreground);
+    }
+
+    .fi-wi-stats-overview-stat-description-icon {
+        display: none;
     }
 
     .fi-wi-chart .fi-section-content-ctn {
@@ -386,13 +387,13 @@
     .fi-ta-header,
     .fi-ta-header-toolbar {
         gap: 0.75rem;
-        padding: 0.85rem 1.1rem;
+        padding: 0.75rem 1rem;
         border-color: var(--bis-line);
     }
 
     .fi-ta-header-heading {
-        font-weight: 700;
-        letter-spacing: -0.01em;
+        font-weight: 600;
+        letter-spacing: -0.005em;
         color: var(--bis-ink);
     }
 
@@ -406,13 +407,17 @@
     }
 
     .fi-ta-header-cell {
-        background-color: #fbfaf7;
+        background-color: #f8fafc;
         color: var(--bis-muted-foreground);
-        font-size: 0.65rem;
-        font-weight: 700;
-        letter-spacing: 0.1em;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
         text-transform: uppercase;
         border-bottom: 1px solid var(--bis-line);
+    }
+
+    .fi-ta-cell {
+        padding-block: 0.65rem;
     }
 
     .fi-ta-row {
@@ -426,11 +431,11 @@
 
     .fi-ta-row:hover,
     .fi-ta-row.fi-clickable:hover {
-        background-color: #fbfaf7;
+        background-color: #f8fafc;
     }
 
     .fi-ta-row.fi-selected {
-        background-color: var(--bis-lime-tint);
+        background-color: var(--bis-accent-soft);
     }
 
     .fi-ta-cell {
@@ -442,7 +447,7 @@
     }
 
     .fi-ta-empty-state-heading {
-        font-weight: 700;
+        font-weight: 600;
         color: var(--bis-ink);
     }
 
@@ -462,7 +467,7 @@
 
     .fi-pagination-items,
     .fi-pagination-item-btn {
-        border-radius: 0.6rem;
+        border-radius: 0.375rem;
     }
 
     .fi-pagination-item.fi-active .fi-pagination-item-btn {
@@ -474,23 +479,17 @@
        Buttons
        ============================================================ */
     .fi-body .fi-btn {
-        border-radius: 0.75rem;
+        border-radius: 0.375rem;
         font-weight: 600;
-        letter-spacing: -0.005em;
+        letter-spacing: 0;
         transition:
-            background-color 0.15s ease,
-            border-color 0.15s ease,
-            color 0.15s ease,
-            box-shadow 0.15s ease,
-            transform 0.15s ease;
-    }
-
-    .fi-body .fi-btn:active {
-        transform: translateY(1px);
+            background-color 0.12s ease,
+            border-color 0.12s ease,
+            color 0.12s ease;
     }
 
     .fi-body .fi-btn:focus-visible {
-        outline: 2px solid var(--bis-lime);
+        outline: 2px solid var(--bis-accent);
         outline-offset: 2px;
     }
 
@@ -498,7 +497,7 @@
         background-color: var(--bis-ink);
         color: #ffffff;
         border: 1px solid var(--bis-ink);
-        box-shadow: 0 1px 2px rgb(11 15 25 / 0.12);
+        box-shadow: none;
     }
 
     .fi-body .fi-btn.fi-color-primary:not(.fi-outlined):hover {
@@ -526,30 +525,30 @@
 
     .fi-body .fi-btn.fi-outlined:not(.fi-color-primary):hover {
         background-color: var(--bis-muted);
-        border-color: #d8d5cc;
+        border-color: #cbd5e1;
     }
 
     .fi-body .fi-icon-btn {
-        border-radius: 0.65rem;
+        border-radius: 0.375rem;
     }
 
     /* ============================================================
        Form controls, tabs, badges, modals, overlays
        ============================================================ */
     .fi-body .fi-input-wrp {
-        border-radius: 0.8rem;
+        border-radius: 0.375rem;
         border: 1px solid var(--bis-line);
         background-color: var(--bis-surface);
         box-shadow: none;
     }
 
     .fi-body .fi-input-wrp:focus-within {
-        border-color: var(--bis-ink);
-        box-shadow: 0 0 0 3px rgb(11 15 25 / 0.08) !important;
+        border-color: var(--bis-accent);
+        box-shadow: 0 0 0 3px rgb(30 58 95 / 0.1) !important;
     }
 
     .fi-body .fi-input-wrp.fi-invalid {
-        border-color: #dc2626;
+        border-color: var(--bis-danger);
     }
 
     .fi-input {
@@ -558,7 +557,7 @@
     }
 
     .fi-input::placeholder {
-        color: #9a9da4;
+        color: #94a3b8;
     }
 
     .fi-select-input,
@@ -578,18 +577,18 @@
 
     .fi-checkbox-input,
     .fi-radio-input {
-        border-radius: 0.35rem;
-        border-color: #cfccc2;
+        border-radius: 0.2rem;
+        border-color: #cbd5e1;
     }
 
     .fi-tabs {
-        border-radius: 0.9rem;
+        border-radius: 0.375rem;
         padding: 0.25rem;
         background-color: var(--bis-muted);
     }
 
     .fi-tabs-item {
-        border-radius: 0.65rem;
+        border-radius: 0.3rem;
         font-weight: 600;
         font-size: 0.8125rem;
     }
@@ -601,11 +600,38 @@
     }
 
     .fi-badge {
-        border-radius: 999px;
-        border: 1px solid rgb(11 15 25 / 0.08);
+        border-radius: 0.25rem;
+        border: 1px solid var(--bis-line);
+        background-color: var(--bis-muted);
+        color: var(--bis-muted-foreground);
         font-size: 0.6875rem;
-        font-weight: 700;
+        font-weight: 600;
         letter-spacing: 0;
+        padding: 0.1rem 0.4rem;
+    }
+
+    .fi-badge.fi-color-success {
+        background-color: var(--bis-success-soft);
+        border-color: #bbf7d0;
+        color: var(--bis-success);
+    }
+
+    .fi-badge.fi-color-warning {
+        background-color: var(--bis-warning-soft);
+        border-color: #fde68a;
+        color: var(--bis-warning);
+    }
+
+    .fi-badge.fi-color-danger {
+        background-color: var(--bis-danger-soft);
+        border-color: #fecaca;
+        color: var(--bis-danger);
+    }
+
+    .fi-badge.fi-color-info {
+        background-color: #eff6ff;
+        border-color: #bfdbfe;
+        color: #1d4ed8;
     }
 
     .fi-modal-window {
@@ -618,8 +644,8 @@
     }
 
     .fi-modal-heading {
-        font-weight: 700;
-        letter-spacing: -0.01em;
+        font-weight: 600;
+        letter-spacing: -0.005em;
         color: var(--bis-ink);
     }
 
@@ -633,7 +659,7 @@
     }
 
     .fi-dropdown-list-item {
-        border-radius: 0.6rem;
+        border-radius: 0.375rem;
         font-size: 0.8125rem;
     }
 
@@ -642,16 +668,13 @@
     }
 
     .fi-no-notification {
-        border-radius: 0.9rem;
+        border-radius: 0.5rem;
         border: 1px solid var(--bis-line);
-        box-shadow: var(--bis-shadow-soft);
+        box-shadow: 0 8px 24px -12px rgb(15 23 42 / 0.25);
     }
 
     .fi-simple-layout {
         background-color: var(--bis-paper);
-        background-image:
-            radial-gradient(60rem 30rem at 85% -10%, rgb(200 241 105 / 0.28), transparent 60%),
-            radial-gradient(50rem 30rem at -10% 110%, rgb(154 217 247 / 0.22), transparent 60%);
     }
 
     .fi-simple-header .fi-logo {
@@ -659,33 +682,33 @@
     }
 
     .fi-simple-header .bis-brand-mark {
-        height: 2.75rem;
-        width: 2.75rem;
-        font-size: 1.15rem;
-        border-radius: 0.9rem;
+        height: 2.5rem;
+        width: 2.5rem;
+        font-size: 1rem;
+        border-radius: 0.375rem;
     }
 
     .fi-simple-header .bis-brand-wordmark {
-        font-size: 1.25rem;
+        font-size: 1.125rem;
     }
 
     .fi-simple-main {
-        border-radius: 1.25rem;
+        border-radius: 0.5rem;
         padding: 1.75rem;
         border: 1px solid var(--bis-line);
-        background-color: rgb(255 255 255 / 0.92);
-        box-shadow: 0 1px 2px rgb(11 15 25 / 0.04), 0 24px 60px -36px rgb(11 15 25 / 0.35);
+        background-color: var(--bis-surface);
+        box-shadow: 0 16px 40px -28px rgb(15 23 42 / 0.35);
     }
 
     @media (min-width: 640px) {
         .fi-simple-main {
-            padding: 2.25rem;
+            padding: 2rem;
         }
     }
 
     .fi-simple-header-heading {
-        font-weight: 800;
-        letter-spacing: -0.03em;
+        font-weight: 700;
+        letter-spacing: -0.015em;
         color: var(--bis-ink);
     }
 
@@ -700,13 +723,13 @@
     .bis-page {
         display: flex;
         flex-direction: column;
-        gap: 1.25rem;
+        gap: 1rem;
     }
 
     .bis-eyebrow {
-        font-size: 0.625rem;
-        font-weight: 700;
-        letter-spacing: 0.16em;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
         text-transform: uppercase;
         color: var(--bis-muted-foreground);
     }
@@ -714,8 +737,8 @@
     .bis-card {
         background-color: var(--bis-surface);
         border: 1px solid var(--bis-line);
-        border-radius: 1.15rem;
-        box-shadow: var(--bis-shadow-soft);
+        border-radius: 0.5rem;
+        box-shadow: none;
         overflow: hidden;
     }
 
@@ -725,13 +748,13 @@
         align-items: center;
         justify-content: space-between;
         gap: 0.75rem;
-        padding: 1rem 1.25rem;
+        padding: 0.875rem 1rem;
         border-bottom: 1px solid var(--bis-line);
-        background-color: var(--bis-surface);
+        background-color: #fbfcfd;
     }
 
     .bis-card-body {
-        padding: 1.25rem;
+        padding: 1rem;
     }
 
     .bis-card-footer {
@@ -740,93 +763,66 @@
         align-items: center;
         justify-content: space-between;
         gap: 0.75rem;
-        padding: 1rem 1.25rem;
+        padding: 0.875rem 1rem;
         border-top: 1px solid var(--bis-line);
-        background-color: #fbfaf7;
+        background-color: #fbfcfd;
     }
 
     @media (min-width: 640px) {
         .bis-card-header {
-            padding: 1.05rem 1.5rem;
+            padding: 0.875rem 1.25rem;
         }
 
         .bis-card-body {
-            padding: 1.5rem;
+            padding: 1.25rem;
         }
 
         .bis-card-footer {
-            padding: 1rem 1.5rem;
+            padding: 0.875rem 1.25rem;
         }
     }
 
     .bis-card-title {
         font-size: 0.9375rem;
-        font-weight: 700;
-        letter-spacing: -0.015em;
+        font-weight: 600;
+        letter-spacing: -0.005em;
         color: var(--bis-ink);
     }
 
     .bis-card-desc {
-        margin-top: 0.2rem;
+        margin-top: 0.15rem;
         font-size: 0.75rem;
         color: var(--bis-muted-foreground);
     }
 
     .bis-stat {
-        position: relative;
-        overflow: hidden;
         border: 1px solid var(--bis-line);
-        border-radius: 1rem;
+        border-radius: 0.5rem;
         background-color: var(--bis-surface);
-        padding: 1rem 1.15rem 1rem 1.35rem;
-        box-shadow: var(--bis-shadow-xs);
-    }
-
-    .bis-stat::before {
-        content: '';
-        position: absolute;
-        inset-block: 0;
-        inset-inline-start: 0;
-        width: 4px;
-        background-color: var(--bis-accent, var(--bis-line));
-    }
-
-    .bis-accent-lime {
-        --bis-accent: var(--bis-lime);
-    }
-
-    .bis-accent-sky {
-        --bis-accent: var(--bis-sky);
-    }
-
-    .bis-accent-pink {
-        --bis-accent: var(--bis-pink);
-    }
-
-    .bis-accent-ink {
-        --bis-accent: var(--bis-ink);
+        padding: 0.875rem 1rem;
+        box-shadow: none;
     }
 
     .bis-stat-label {
-        font-size: 0.65rem;
-        font-weight: 700;
-        letter-spacing: 0.1em;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
         text-transform: uppercase;
         color: var(--bis-muted-foreground);
     }
 
     .bis-stat-value {
-        margin-top: 0.35rem;
-        font-size: 1.3rem;
-        font-weight: 700;
-        letter-spacing: -0.02em;
+        margin-top: 0.3rem;
+        font-size: 1.2rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
         color: var(--bis-ink);
         font-variant-numeric: tabular-nums;
         overflow-wrap: anywhere;
     }
 
     .bis-stat-note {
-        margin-top: 0.2rem;
+        margin-top: 0.15rem;
         font-size: 0.72rem;
         color: var(--bis-muted-foreground);
     }
@@ -834,50 +830,50 @@
     .bis-pill {
         display: inline-flex;
         align-items: center;
-        gap: 0.3rem;
-        border-radius: 999px;
-        border: 1px solid transparent;
-        padding: 0.18rem 0.55rem;
+        gap: 0.25rem;
+        border-radius: 0.25rem;
+        border: 1px solid var(--bis-line);
+        padding: 0.1rem 0.4rem;
         font-size: 0.6875rem;
-        font-weight: 700;
+        font-weight: 600;
         line-height: 1.4;
         white-space: nowrap;
     }
 
-    .bis-pill-lime {
-        background-color: var(--bis-lime-tint);
-        border-color: #d9f99d;
-        color: #365314;
-    }
-
     .bis-pill-success {
-        background-color: #ecfdf3;
+        background-color: var(--bis-success-soft);
         border-color: #bbf7d0;
-        color: #15803d;
+        color: var(--bis-success);
     }
 
     .bis-pill-warning {
-        background-color: #fffbeb;
+        background-color: var(--bis-warning-soft);
         border-color: #fde68a;
-        color: #b45309;
+        color: var(--bis-warning);
     }
 
     .bis-pill-danger {
-        background-color: #fef2f2;
+        background-color: var(--bis-danger-soft);
         border-color: #fecaca;
-        color: #b91c1c;
+        color: var(--bis-danger);
     }
 
     .bis-pill-info {
         background-color: #eff6ff;
-        border-color: #bae6fd;
-        color: #0369a1;
+        border-color: #bfdbfe;
+        color: #1d4ed8;
     }
 
     .bis-pill-neutral {
         background-color: var(--bis-muted);
         border-color: var(--bis-line);
         color: var(--bis-muted-foreground);
+    }
+
+    .bis-pill-lime {
+        background-color: var(--bis-accent-soft);
+        border-color: #c7d5e5;
+        color: var(--bis-accent);
     }
 
     .bis-table-wrap {
@@ -891,13 +887,16 @@
     }
 
     .bis-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
         border-bottom: 1px solid var(--bis-line);
-        background-color: #fbfaf7;
-        padding: 0.65rem 1.25rem;
+        background-color: #f8fafc;
+        padding: 0.55rem 1rem;
         text-align: left;
-        font-size: 0.65rem;
-        font-weight: 700;
-        letter-spacing: 0.1em;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
         text-transform: uppercase;
         color: var(--bis-muted-foreground);
         white-space: nowrap;
@@ -905,7 +904,7 @@
 
     .bis-table tbody td {
         border-bottom: 1px solid var(--bis-line-soft);
-        padding: 0.75rem 1.25rem;
+        padding: 0.65rem 1rem;
         vertical-align: middle;
         color: var(--bis-ink);
     }
@@ -915,14 +914,14 @@
     }
 
     .bis-table tbody tr:hover td {
-        background-color: #fbfaf7;
+        background-color: #f8fafc;
     }
 
     .bis-table tfoot td {
         border-top: 1px solid var(--bis-line);
-        background-color: #fbfaf7;
-        padding: 0.75rem 1.25rem;
-        font-weight: 700;
+        background-color: #f8fafc;
+        padding: 0.65rem 1rem;
+        font-weight: 600;
         color: var(--bis-ink);
     }
 
@@ -932,61 +931,61 @@
         white-space: nowrap;
     }
 
+    .bis-table thead th.text-end,
+    .bis-table thead th.text-right {
+        text-align: right;
+    }
+
     .bis-input {
-        height: 2.5rem;
+        height: 2.25rem;
         width: 100%;
-        border-radius: 0.8rem;
+        border-radius: 0.375rem;
         border: 1px solid var(--bis-line);
         background-color: var(--bis-surface);
-        padding: 0 0.85rem;
+        padding: 0 0.7rem;
         font-size: 0.8125rem;
         color: var(--bis-ink);
         outline: none;
         transition:
-            border-color 0.15s ease,
-            box-shadow 0.15s ease;
+            border-color 0.12s ease,
+            box-shadow 0.12s ease;
     }
 
     .bis-input::placeholder {
-        color: #9a9da4;
+        color: #94a3b8;
     }
 
     .bis-input:focus {
-        border-color: var(--bis-ink);
-        box-shadow: 0 0 0 3px rgb(11 15 25 / 0.08);
+        border-color: var(--bis-accent);
+        box-shadow: 0 0 0 3px rgb(30 58 95 / 0.1);
     }
 
     .bis-btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 0.45rem;
-        border-radius: 0.75rem;
+        gap: 0.4rem;
+        border-radius: 0.375rem;
         border: 1px solid var(--bis-line);
         background-color: var(--bis-surface);
-        padding: 0.55rem 0.95rem;
+        padding: 0.5rem 0.85rem;
         font-size: 0.8125rem;
         font-weight: 600;
         color: var(--bis-ink);
         transition:
-            background-color 0.15s ease,
-            border-color 0.15s ease,
-            color 0.15s ease,
-            transform 0.15s ease;
+            background-color 0.12s ease,
+            border-color 0.12s ease,
+            color 0.12s ease;
         cursor: pointer;
     }
 
     .bis-btn:hover {
         background-color: var(--bis-muted);
-        border-color: #d8d5cc;
-    }
-
-    .bis-btn:active {
-        transform: translateY(1px);
+        border-color: #cbd5e1;
     }
 
     .bis-btn:focus-visible {
-        outline: 2px solid var(--bis-lime);
+        outline: 2px solid var(--bis-accent);
         outline-offset: 2px;
     }
 
@@ -994,7 +993,6 @@
         border-color: var(--bis-ink);
         background-color: var(--bis-ink);
         color: #ffffff;
-        box-shadow: 0 1px 2px rgb(11 15 25 / 0.12);
     }
 
     .bis-btn-primary:hover {
@@ -1003,22 +1001,11 @@
         color: #ffffff;
     }
 
-    .bis-btn-lime {
-        border-color: var(--bis-lime);
-        background-color: var(--bis-lime);
-        color: var(--bis-ink);
-    }
-
-    .bis-btn-lime:hover {
-        border-color: #b8e354;
-        background-color: #b8e354;
-    }
-
     .bis-label {
         display: block;
-        font-size: 0.65rem;
-        font-weight: 700;
-        letter-spacing: 0.1em;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
         text-transform: uppercase;
         color: var(--bis-muted-foreground);
     }
@@ -1038,7 +1025,7 @@
         align-items: center;
         justify-content: center;
         gap: 0.35rem;
-        padding: 2.5rem 1.25rem;
+        padding: 2rem 1.25rem;
         text-align: center;
         color: var(--bis-muted-foreground);
         font-size: 0.8125rem;

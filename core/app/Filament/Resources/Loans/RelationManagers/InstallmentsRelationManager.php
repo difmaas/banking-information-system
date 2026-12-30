@@ -15,6 +15,8 @@ class InstallmentsRelationManager extends RelationManager
 {
     protected static string $relationship = 'installments';
 
+    protected static ?string $title = 'Angsuran';
+
     protected function canCreate(): bool
     {
         return false;
@@ -50,23 +52,30 @@ class InstallmentsRelationManager extends RelationManager
         return $schema
             ->components([
                 TextInput::make('number')
+                    ->label('Angsuran Ke')
                     ->required()
                     ->numeric(),
                 DatePicker::make('due_date')
+                    ->label('Jatuh Tempo')
                     ->required(),
                 TextInput::make('amount')
+                    ->label('Nominal')
                     ->required()
                     ->numeric(),
                 TextInput::make('principal')
+                    ->label('Pokok')
                     ->required()
                     ->numeric(),
                 TextInput::make('interest')
+                    ->label('Bunga')
                     ->required()
                     ->numeric(),
                 TextInput::make('status')
+                    ->label('Status')
                     ->required()
                     ->default('Belum Lunas'),
-                DateTimePicker::make('paid_at'),
+                DateTimePicker::make('paid_at')
+                    ->label('Dibayar'),
             ]);
     }
 
@@ -74,50 +83,76 @@ class InstallmentsRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('number')
+            ->defaultSort('number')
             ->columns([
                 TextColumn::make('number')
+                    ->label('Ke')
                     ->numeric()
+                    ->alignEnd()
                     ->sortable(),
                 TextColumn::make('due_date')
+                    ->label('Jatuh Tempo')
                     ->date()
                     ->sortable(),
                 TextColumn::make('amount')
-                    ->numeric()
+                    ->label('Nominal')
+                    ->money('IDR')
+                    ->alignEnd()
                     ->sortable(),
                 TextColumn::make('principal')
-                    ->numeric()
+                    ->label('Pokok')
+                    ->money('IDR')
+                    ->alignEnd()
                     ->sortable(),
                 TextColumn::make('interest')
-                    ->numeric()
+                    ->label('Bunga')
+                    ->money('IDR')
+                    ->alignEnd()
                     ->sortable(),
-                TextColumn::make('paid_principal')
-                    ->label('Pokok Dibayar')
-                    ->numeric(),
-                TextColumn::make('paid_interest')
-                    ->label('Bunga Dibayar')
-                    ->numeric(),
-                TextColumn::make('paid_penalty')
-                    ->label('Denda Dibayar')
-                    ->numeric(),
-                TextColumn::make('penalty_outstanding')
-                    ->label('Denda Terutang')
-                    ->numeric(),
                 TextColumn::make('status')
+                    ->label('Status')
+                    ->badge()
+                    ->color(fn (?string $state): string => match ($state) {
+                        'Lunas' => 'success',
+                        'Belum Lunas' => 'warning',
+                        default => 'gray',
+                    })
                     ->searchable(),
                 TextColumn::make('paid_at')
+                    ->label('Dibayar')
                     ->dateTime()
-                    ->sortable(),
+                    ->sortable()
+                    ->placeholder('-'),
+                TextColumn::make('paid_principal')
+                    ->label('Pokok Dibayar')
+                    ->money('IDR')
+                    ->alignEnd()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('paid_interest')
+                    ->label('Bunga Dibayar')
+                    ->money('IDR')
+                    ->alignEnd()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('paid_penalty')
+                    ->label('Denda Dibayar')
+                    ->money('IDR')
+                    ->alignEnd()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('penalty_outstanding')
+                    ->label('Denda Terutang')
+                    ->money('IDR')
+                    ->alignEnd()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
+                    ->label('Dibuat')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')
+                    ->label('Diperbarui')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-            ])
-            ->filters([
-                //
             ]);
     }
 }

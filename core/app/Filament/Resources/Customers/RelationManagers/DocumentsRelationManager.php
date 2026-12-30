@@ -14,6 +14,8 @@ class DocumentsRelationManager extends RelationManager
 {
     protected static string $relationship = 'documents';
 
+    protected static ?string $title = 'Dokumen';
+
     protected function canCreate(): bool
     {
         return false;
@@ -49,48 +51,66 @@ class DocumentsRelationManager extends RelationManager
         return $schema
             ->components([
                 TextInput::make('type')
+                    ->label('Jenis')
                     ->required(),
                 TextInput::make('name')
+                    ->label('Nama Berkas')
                     ->required(),
                 TextInput::make('path')
+                    ->label('Lokasi')
                     ->required(),
                 TextInput::make('size')
+                    ->label('Ukuran (byte)')
                     ->numeric(),
-                TextInput::make('mime'),
-                DateTimePicker::make('uploaded_at'),
+                TextInput::make('mime')
+                    ->label('Tipe MIME'),
+                DateTimePicker::make('uploaded_at')
+                    ->label('Diunggah'),
             ]);
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->recordTitleAttribute('type')
+            ->recordTitleAttribute('name')
+            ->defaultSort('uploaded_at', 'desc')
             ->columns([
                 TextColumn::make('type')
+                    ->label('Jenis')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => strtoupper((string) $state))
                     ->searchable(),
                 TextColumn::make('name')
-                    ->searchable(),
-                TextColumn::make('path')
-                    ->searchable(),
+                    ->label('Nama Berkas')
+                    ->searchable()
+                    ->weight('medium'),
                 TextColumn::make('size')
-                    ->numeric()
+                    ->label('Ukuran')
+                    ->formatStateUsing(fn ($state): string => number_format(((int) $state) / 1024).' KB')
+                    ->alignEnd()
                     ->sortable(),
-                TextColumn::make('mime')
-                    ->searchable(),
                 TextColumn::make('uploaded_at')
+                    ->label('Diunggah')
                     ->dateTime()
                     ->sortable(),
+                TextColumn::make('path')
+                    ->label('Lokasi')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('mime')
+                    ->label('Tipe MIME')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
+                    ->label('Dibuat')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')
+                    ->label('Diperbarui')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-            ])
-            ->filters([
-                //
             ]);
     }
 }

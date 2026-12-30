@@ -43,6 +43,11 @@ interface CoreGateway
     public function getCustomerNotifications(int $customerId): array;
 
     /**
+     * @return array<string, mixed>
+     */
+    public function getCustomerAccount(int $customerId): array;
+
+    /**
      * @return array<int, array<string, mixed>>
      */
     public function getLoanProducts(): array;
@@ -82,4 +87,20 @@ interface CoreGateway
      * @return array<int, array<string, mixed>>
      */
     public function getCustomerLoanPayments(int $customerId, int $loanId): array;
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getCustomerLoanPayoffQuote(int $customerId, int $loanId): array;
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function payCustomerLoan(int $customerId, int $loanId, array $data, ?string $idempotencyKey = null): array;
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function payoffCustomerLoan(int $customerId, int $loanId, ?string $idempotencyKey = null): array;
 }

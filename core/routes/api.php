@@ -8,9 +8,11 @@
  */
 
 use App\Http\Controllers\Api\Internal\V1\CreditHistoryController;
+use App\Http\Controllers\Api\Internal\V1\CustomerAccountController;
 use App\Http\Controllers\Api\Internal\V1\CustomerController;
 use App\Http\Controllers\Api\Internal\V1\DocumentController;
 use App\Http\Controllers\Api\Internal\V1\LoanController;
+use App\Http\Controllers\Api\Internal\V1\LoanPaymentController;
 use App\Http\Controllers\Api\Internal\V1\LoanProductController;
 use App\Http\Controllers\Api\Internal\V1\LoanScheduleController;
 use App\Http\Controllers\Api\Internal\V1\LoanSimulationController;
@@ -43,6 +45,7 @@ Route::prefix('internal/v1')->group(function () {
 
         Route::get('/customers/{customer}/credit-history', [CreditHistoryController::class, 'index'])->whereNumber('customer');
         Route::get('/customers/{customer}/notifications', [NotificationController::class, 'index'])->whereNumber('customer');
+        Route::get('/customers/{customer}/account', [CustomerAccountController::class, 'show'])->whereNumber('customer');
 
         // Loan Management System - customer-facing endpoints.
         Route::get('/loan-products', [LoanProductController::class, 'index']);
@@ -58,5 +61,13 @@ Route::prefix('internal/v1')->group(function () {
             ->whereNumber(['customer', 'loan']);
         Route::get('/customers/{customer}/loans/{loan}/payments', [LoanScheduleController::class, 'payments'])
             ->whereNumber(['customer', 'loan']);
+        Route::get('/customers/{customer}/loans/{loan}/payoff-quote', [LoanPaymentController::class, 'payoffQuote'])
+            ->whereNumber(['customer', 'loan']);
+        Route::post('/customers/{customer}/loans/{loan}/payments', [LoanPaymentController::class, 'store'])
+            ->whereNumber(['customer', 'loan'])
+            ->middleware('idempotency');
+        Route::post('/customers/{customer}/loans/{loan}/payoff', [LoanPaymentController::class, 'payoff'])
+            ->whereNumber(['customer', 'loan'])
+            ->middleware('idempotency');
     });
 });

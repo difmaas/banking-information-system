@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Modules\Banking\Services\BankingService;
 use App\Modules\Lns\Models\Loan;
 use App\Modules\Lns\Services\LnsService;
 use BackedEnum;
@@ -11,11 +12,11 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use RuntimeException;
 
 class Disbursement extends Page implements HasTable
 {
@@ -23,7 +24,7 @@ class Disbursement extends Page implements HasTable
 
     protected string $view = 'filament.pages.disbursement';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
+    protected static string|BackedEnum|null $navigationIcon = null;
 
     protected static string|\UnitEnum|null $navigationGroup = 'LNS';
 
@@ -38,15 +39,40 @@ class Disbursement extends Page implements HasTable
         return auth()->user()?->can('lns.disburse') ?? false;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public function bankInfo(): array
+    {
+        $banking = app(BankingService::class);
+        $bank = $banking->bankAccount();
+
+        return [
+            'name' => $bank->name,
+            'bank_name' => $bank->bank_name,
+            'account_number' => $bank->account_number,
+            'balance' => $banking->availableBankBalance($bank),
+        ];
+    }
+
     public function table(Table $table): Table
     {
         return $table
-            ->query(Loan::query()->where('status', 'Disetujui')->with(['customer', 'akad']))
+            ->query(Loan::query()->where('status', 'Disetujui')->with(['customer.account', 'akad']))
             ->columns([
                 TextColumn::make('id')->label('ID')->sortable(),
                 TextColumn::make('customer.name')->label('Nasabah')->searchable(),
                 TextColumn::make('amount')->label('Nominal')->money('IDR'),
                 TextColumn::make('tenor_months')->label('Tenor'),
+                TextColumn::make('rekening_tujuan')
+                    ->label('Rekening Tujuan')
+                    ->getStateUsing(function (Loan $record): string {
+                        $account = $record->customer?->account;
+
+                        return $account === null
+                            ? '-'
+                            : $account->bank_name.' · '.$account->account_number;
+                    }),
                 TextColumn::make('akad')
                     ->label('Akad')
                     ->formatStateUsing(fn (Loan $record): string => $record->akad === null ? 'Belum dicatat' : 'Sudah ditandatangani')
@@ -72,18 +98,35 @@ class Disbursement extends Page implements HasTable
                             ->rows(2),
                     ])
                     ->action(function (Loan $record, array $data): void {
-                        app(LnsService::class)->recordAkad($record->id, $data, auth()->id());
+                        try {
+                            app(LnsService::class)->recordAkad($record->id, $data, auth()->id());
 
-                        Notification::make()->success()->title('Akad tercatat.')->send();
+                            Notification::make()->success()->title('Akad tercatat.')->send();
+                        } catch (RuntimeException $exception) {
+                            Notification::make()->danger()->title('Gagal mencatat akad')->body($exception->getMessage())->send();
+                        }
                     }),
                 Action::make('disburse')
                     ->label('Cairkan')
                     ->visible(fn (Loan $record): bool => $record->akad !== null)
                     ->requiresConfirmation()
                     ->action(function (Loan $record): void {
-                        app(LnsService::class)->disburse($record->id, auth()->id());
+                        try {
+                            app(LnsService::class)->disburse($record->id, auth()->id());
 
-                        Notification::make()->success()->title('Kredit dicairkan.')->send();
+                            $account = $record->customer?->account;
+                            $destination = $account === null
+                                ? ''
+                                : ' ke rekening '.$account->bank_name.' '.$account->account_number;
+
+                            Notification::make()
+                                ->success()
+                                ->title('Kredit dicairkan.')
+                                ->body('Dana pinjaman telah ditransfer'.$destination.'.')
+                                ->send();
+                        } catch (RuntimeException $exception) {
+                            Notification::make()->danger()->title('Pencairan gagal')->body($exception->getMessage())->send();
+                        }
                     }),
             ]);
     }

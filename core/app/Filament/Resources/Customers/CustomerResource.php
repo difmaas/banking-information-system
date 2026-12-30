@@ -6,6 +6,7 @@ use App\Filament\Resources\Customers\Pages\CreateCustomer;
 use App\Filament\Resources\Customers\Pages\EditCustomer;
 use App\Filament\Resources\Customers\Pages\ListCustomers;
 use App\Filament\Resources\Customers\Pages\ViewCustomer;
+use App\Filament\Resources\Customers\RelationManagers\AccountTransfersRelationManager;
 use App\Filament\Resources\Customers\RelationManagers\CreditHistoriesRelationManager;
 use App\Filament\Resources\Customers\RelationManagers\DocumentsRelationManager;
 use App\Filament\Resources\Customers\RelationManagers\LoansRelationManager;
@@ -17,7 +18,6 @@ use App\Modules\Cis\Models\Customer;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 
@@ -25,7 +25,7 @@ class CustomerResource extends Resource
 {
     protected static ?string $model = Customer::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
+    protected static string|BackedEnum|null $navigationIcon = null;
 
     protected static string|\UnitEnum|null $navigationGroup = 'CIS';
 
@@ -72,6 +72,7 @@ class CustomerResource extends Resource
             DocumentsRelationManager::class,
             CreditHistoriesRelationManager::class,
             LoansRelationManager::class,
+            AccountTransfersRelationManager::class,
             NotificationsRelationManager::class,
         ];
     }

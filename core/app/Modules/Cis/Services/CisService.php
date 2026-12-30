@@ -3,6 +3,7 @@
 namespace App\Modules\Cis\Services;
 
 use App\Models\User;
+use App\Modules\Banking\Services\BankingService;
 use App\Modules\Cis\Models\Customer;
 use App\Modules\Cis\Models\CustomerDocument;
 use App\Services\AuditLogger;
@@ -11,7 +12,10 @@ use RuntimeException;
 
 class CisService
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly BankingService $banking,
+    ) {}
 
     public function createCustomer(int $channelUserId, array $data): array
     {
@@ -33,6 +37,8 @@ class CisService
                 'monthly_expense' => $data['monthly_expense'] ?? null,
             ],
         );
+
+        $this->banking->ensureCustomerAccount($customer);
 
         return $this->profile($channelUserId);
     }

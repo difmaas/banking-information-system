@@ -6,82 +6,82 @@
 
 <div class="space-y-5 text-sm">
     <div>
-        <p class="bis-label">{{ __('Data Pengajuan') }}</p>
-        <dl class="mt-2 grid gap-3 rounded-xl border border-bis-line bg-bis-paper/60 px-4 py-3 sm:grid-cols-3">
+        <p class="bis-label">{{ __('Data pengajuan') }}</p>
+        <dl class="mt-2 grid gap-4 border border-bis-line px-4 py-3 sm:grid-cols-3">
             <div>
                 <dt class="bis-label">{{ __('Nominal') }}</dt>
-                <dd class="mt-1 font-semibold tabular-nums text-bis-ink">Rp {{ number_format((float) $loan->amount, 0, ',', '.') }}</dd>
+                <dd class="mt-1 font-medium tabular-nums text-bis-ink">Rp {{ number_format((float) $loan->amount, 0, ',', '.') }}</dd>
             </div>
             <div>
                 <dt class="bis-label">{{ __('Tenor') }}</dt>
-                <dd class="mt-1 font-semibold text-bis-ink">{{ $loan->tenor_months }} {{ __('bulan') }}</dd>
+                <dd class="mt-1 font-medium text-bis-ink">{{ $loan->tenor_months }} {{ __('bulan') }}</dd>
             </div>
             <div>
                 <dt class="bis-label">{{ __('Tujuan') }}</dt>
-                <dd class="mt-1 font-semibold text-bis-ink">{{ $loan->purpose ?: '-' }}</dd>
+                <dd class="mt-1 font-medium text-bis-ink">{{ $loan->purpose ?: '-' }}</dd>
             </div>
         </dl>
     </div>
 
     <div>
-        <p class="bis-label">{{ __('Profil Nasabah') }}</p>
+        <p class="bis-label">{{ __('Profil nasabah') }}</p>
         @if ($customer === null)
             <p class="mt-2 text-bis-muted-foreground">{{ __('Data nasabah tidak tersedia.') }}</p>
         @else
-            <dl class="mt-2 grid gap-3 rounded-xl border border-bis-line bg-white px-4 py-3 sm:grid-cols-2">
+            <dl class="mt-2 grid gap-4 border border-bis-line px-4 py-3 sm:grid-cols-2">
                 <div>
                     <dt class="bis-label">{{ __('Nama') }}</dt>
-                    <dd class="mt-1 font-semibold text-bis-ink">{{ $customer->name }}</dd>
+                    <dd class="mt-1 font-medium text-bis-ink">{{ $customer->name }}</dd>
                 </div>
                 <div>
                     <dt class="bis-label">{{ __('NIK') }}</dt>
-                    <dd class="mt-1 font-semibold tabular-nums text-bis-ink">{{ $customer->nik }}</dd>
+                    <dd class="mt-1 font-medium tabular-nums text-bis-ink">{{ $customer->nik }}</dd>
                 </div>
                 <div>
                     <dt class="bis-label">{{ __('Email') }}</dt>
-                    <dd class="mt-1 font-semibold text-bis-ink">{{ $customer->email ?: '-' }}</dd>
+                    <dd class="mt-1 font-medium text-bis-ink">{{ $customer->email ?: '-' }}</dd>
                 </div>
                 <div>
                     <dt class="bis-label">{{ __('Nomor HP') }}</dt>
-                    <dd class="mt-1 font-semibold text-bis-ink">{{ $customer->phone ?: '-' }}</dd>
+                    <dd class="mt-1 font-medium text-bis-ink">{{ $customer->phone ?: '-' }}</dd>
                 </div>
                 <div class="sm:col-span-2">
                     <dt class="bis-label">{{ __('Alamat') }}</dt>
-                    <dd class="mt-1 font-semibold text-bis-ink">{{ $customer->address ?: '-' }}</dd>
+                    <dd class="mt-1 font-medium text-bis-ink">{{ $customer->address ?: '-' }}</dd>
                 </div>
                 <div>
                     <dt class="bis-label">{{ __('Pekerjaan') }}</dt>
-                    <dd class="mt-1 font-semibold text-bis-ink">{{ $customer->occupation ?: '-' }}</dd>
+                    <dd class="mt-1 font-medium text-bis-ink">{{ $customer->occupation ?: '-' }}</dd>
                 </div>
                 <div>
-                    <dt class="bis-label">{{ __('Lama Bekerja') }}</dt>
-                    <dd class="mt-1 font-semibold text-bis-ink">{{ $customer->work_duration !== null ? $customer->work_duration.' '.__('tahun') : '-' }}</dd>
+                    <dt class="bis-label">{{ __('Lama bekerja') }}</dt>
+                    <dd class="mt-1 font-medium text-bis-ink">{{ $customer->work_duration !== null ? $customer->work_duration.' '.__('tahun') : '-' }}</dd>
                 </div>
                 <div>
-                    <dt class="bis-label">{{ __('Penghasilan Bulanan') }}</dt>
-                    <dd class="mt-1 font-semibold tabular-nums text-bis-ink">Rp {{ number_format((float) ($customer->monthly_income ?? 0), 0, ',', '.') }}</dd>
+                    <dt class="bis-label">{{ __('Penghasilan bulanan') }}</dt>
+                    <dd class="mt-1 font-medium tabular-nums text-bis-ink">Rp {{ number_format((float) ($customer->monthly_income ?? 0), 0, ',', '.') }}</dd>
                 </div>
                 <div>
-                    <dt class="bis-label">{{ __('Pengeluaran Bulanan') }}</dt>
-                    <dd class="mt-1 font-semibold tabular-nums text-bis-ink">Rp {{ number_format((float) ($customer->monthly_expense ?? 0), 0, ',', '.') }}</dd>
+                    <dt class="bis-label">{{ __('Pengeluaran bulanan') }}</dt>
+                    <dd class="mt-1 font-medium tabular-nums text-bis-ink">Rp {{ number_format((float) ($customer->monthly_expense ?? 0), 0, ',', '.') }}</dd>
                 </div>
             </dl>
         @endif
     </div>
 
     <div>
-        <p class="bis-label">{{ __('Dokumen Nasabah') }}</p>
+        <p class="bis-label">{{ __('Dokumen nasabah') }}</p>
         @if ($documents->isEmpty())
-            <p class="mt-2 rounded-xl border border-dashed border-bis-line bg-bis-paper px-4 py-5 text-center text-bis-muted-foreground">
+            <p class="mt-2 border border-dashed border-bis-line bg-bis-paper px-4 py-5 text-center text-bis-muted-foreground">
                 {{ __('Belum ada dokumen diunggah.') }}
             </p>
         @else
-            <div class="bis-table-wrap mt-2 overflow-hidden rounded-xl border border-bis-line">
+            <div class="bis-table-wrap mt-2 border border-bis-line">
                 <table class="bis-table">
                     <thead>
                         <tr>
                             <th>{{ __('Jenis') }}</th>
-                            <th>{{ __('Nama Berkas') }}</th>
+                            <th>{{ __('Nama berkas') }}</th>
                             <th class="text-end">{{ __('Ukuran') }}</th>
                         </tr>
                     </thead>
@@ -102,13 +102,13 @@
     </div>
 
     <div>
-        <p class="bis-label">{{ __('Riwayat Kredit') }}</p>
+        <p class="bis-label">{{ __('Riwayat kredit') }}</p>
         @if ($creditHistories->isEmpty())
-            <p class="mt-2 rounded-xl border border-dashed border-bis-line bg-bis-paper px-4 py-5 text-center text-bis-muted-foreground">
+            <p class="mt-2 border border-dashed border-bis-line bg-bis-paper px-4 py-5 text-center text-bis-muted-foreground">
                 {{ __('Belum ada riwayat kredit.') }}
             </p>
         @else
-            <div class="bis-table-wrap mt-2 overflow-hidden rounded-xl border border-bis-line">
+            <div class="bis-table-wrap mt-2 border border-bis-line">
                 <table class="bis-table">
                     <thead>
                         <tr>
@@ -123,7 +123,7 @@
                             <tr>
                                 <td class="font-medium">{{ $history->institution }}</td>
                                 <td class="text-bis-muted-foreground">{{ $history->loan_type }}</td>
-                                <td class="bis-num font-semibold">Rp {{ number_format((float) $history->amount, 0, ',', '.') }}</td>
+                                <td class="bis-num font-medium">Rp {{ number_format((float) $history->amount, 0, ',', '.') }}</td>
                                 <td>
                                     <x-core.pill :tone="in_array($history->status, ['Lancar', 'Lunas'], true) ? 'success' : 'warning'">
                                         {{ $history->status }}

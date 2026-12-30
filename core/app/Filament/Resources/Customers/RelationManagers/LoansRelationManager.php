@@ -14,6 +14,8 @@ class LoansRelationManager extends RelationManager
 {
     protected static string $relationship = 'loans';
 
+    protected static ?string $title = 'Pinjaman';
+
     protected function canCreate(): bool
     {
         return false;
@@ -49,63 +51,90 @@ class LoansRelationManager extends RelationManager
         return $schema
             ->components([
                 TextInput::make('loan_product_id')
+                    ->label('Produk')
                     ->required()
                     ->numeric(),
                 TextInput::make('amount')
+                    ->label('Nominal')
                     ->required()
                     ->numeric(),
                 TextInput::make('tenor_months')
+                    ->label('Tenor (bulan)')
                     ->required()
                     ->numeric(),
                 TextInput::make('interest_rate')
+                    ->label('Bunga (%)')
                     ->required()
                     ->numeric(),
-                DateTimePicker::make('applied_at'),
+                DateTimePicker::make('applied_at')
+                    ->label('Diajukan'),
             ]);
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->recordTitleAttribute('product')
+            ->recordTitleAttribute('id')
+            ->defaultSort('applied_at', 'desc')
             ->columns([
-                TextColumn::make('loan_product_id')
-                    ->numeric()
-                    ->sortable(),
+                TextColumn::make('product.name')
+                    ->label('Produk')
+                    ->searchable()
+                    ->placeholder('-'),
                 TextColumn::make('amount')
-                    ->numeric()
+                    ->label('Nominal')
+                    ->money('IDR')
+                    ->alignEnd()
+                    ->sortable(),
+                TextColumn::make('outstanding')
+                    ->label('Outstanding')
+                    ->money('IDR')
+                    ->alignEnd()
                     ->sortable(),
                 TextColumn::make('tenor_months')
-                    ->numeric()
+                    ->label('Tenor (bln)')
+                    ->alignEnd()
                     ->sortable(),
                 TextColumn::make('interest_rate')
-                    ->numeric()
+                    ->label('Bunga (%)')
+                    ->numeric(2)
+                    ->suffix('%')
+                    ->alignEnd()
                     ->sortable(),
                 TextColumn::make('status')
+                    ->label('Status')
+                    ->badge()
+                    ->color(fn (?string $state): string => match ($state) {
+                        'Aktif', 'Lunas', 'Disetujui' => 'success',
+                        'Ditolak' => 'danger',
+                        'Analisis', 'Verifikasi' => 'warning',
+                        default => 'gray',
+                    })
                     ->searchable(),
-                TextColumn::make('outstanding')
-                    ->numeric()
-                    ->sortable(),
                 TextColumn::make('applied_at')
+                    ->label('Diajukan')
                     ->dateTime()
                     ->sortable(),
                 TextColumn::make('approved_at')
+                    ->label('Disetujui')
                     ->dateTime()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('disbursed_at')
+                    ->label('Dicairkan')
                     ->dateTime()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
+                    ->label('Dibuat')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')
+                    ->label('Diperbarui')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-            ])
-            ->filters([
-                //
             ]);
     }
 }

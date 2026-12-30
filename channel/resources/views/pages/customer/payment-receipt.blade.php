@@ -48,6 +48,12 @@ new #[Title('Bukti Pembayaran')] class extends Component
             <x-ui.alert-description>{{ __('Bukti pembayaran tidak ditemukan.') }}</x-ui.alert-description>
         </x-ui.alert>
     @else
+        @php
+            $paymentNumbers = ! empty($payment['installment_numbers'])
+                ? $payment['installment_numbers']
+                : (isset($payment['installment_number']) ? [$payment['installment_number']] : []);
+            $installmentLabel = $paymentNumbers === [] ? '-' : implode(', ', $paymentNumbers);
+        @endphp
         <x-ui.card class="mx-auto max-w-2xl overflow-hidden p-0">
             <div class="relative overflow-hidden border-b-[1.5px] border-foreground p-6 text-white sm:p-8" style="background-image: linear-gradient(135deg, #0b0f19 0%, #1e293b 100%)">
                 <span aria-hidden="true" class="pointer-events-none absolute -right-12 -top-14 size-40 rounded-full border-[20px] border-white/5"></span>
@@ -79,11 +85,27 @@ new #[Title('Bukti Pembayaran')] class extends Component
                     </div>
                     <div class="rounded-2xl border-[1.5px] border-foreground/15 bg-muted/60 px-4 py-3">
                         <dt class="portal-label">{{ __('Angsuran Ke') }}</dt>
-                        <dd class="mt-1.5 font-bold">{{ $payment['installment_number'] }}</dd>
+                        <dd class="mt-1.5 font-bold">{{ $installmentLabel }}</dd>
                     </div>
                     <div class="rounded-2xl border-[1.5px] border-foreground bg-brand-lime px-4 py-4 text-foreground shadow-sm sm:col-span-2">
                         <dt class="portal-label text-foreground/60">{{ __('Nominal Dibayar') }}</dt>
                         <dd class="mt-1.5 text-3xl font-extrabold tracking-tight">Rp {{ number_format((float) $payment['amount']) }}</dd>
+                    </div>
+                    <div class="rounded-2xl border-[1.5px] border-foreground/15 bg-muted/60 px-4 py-3">
+                        <dt class="portal-label">{{ __('Pokok') }}</dt>
+                        <dd class="mt-1.5 font-bold">Rp {{ number_format((float) ($payment['principal_amount'] ?? 0)) }}</dd>
+                    </div>
+                    <div class="rounded-2xl border-[1.5px] border-foreground/15 bg-muted/60 px-4 py-3">
+                        <dt class="portal-label">{{ __('Bunga') }}</dt>
+                        <dd class="mt-1.5 font-bold">Rp {{ number_format((float) ($payment['interest_amount'] ?? 0)) }}</dd>
+                    </div>
+                    <div class="rounded-2xl border-[1.5px] border-foreground/15 bg-muted/60 px-4 py-3">
+                        <dt class="portal-label">{{ __('Denda') }}</dt>
+                        <dd class="mt-1.5 font-bold">Rp {{ number_format((float) ($payment['penalty_amount'] ?? 0)) }}</dd>
+                    </div>
+                    <div class="rounded-2xl border-[1.5px] border-foreground/15 bg-muted/60 px-4 py-3">
+                        <dt class="portal-label">{{ __('Pembayaran Dimuka') }}</dt>
+                        <dd class="mt-1.5 font-bold">Rp {{ number_format((float) ($payment['advance_amount'] ?? 0)) }}</dd>
                     </div>
                 </dl>
 

@@ -3,7 +3,6 @@
 namespace App\Filament\Widgets;
 
 use App\Services\ReportService;
-use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -23,17 +22,11 @@ class CreditOverviewWidget extends StatsOverviewWidget
 
         return [
             Stat::make(__('Total pengajuan'), (string) $total)
-                ->description(__('Seluruh pengajuan tercatat'))
-                ->descriptionIcon(Heroicon::OutlinedDocumentText)
-                ->color('gray'),
+                ->description(__('Seluruh pengajuan tercatat')),
             Stat::make(__('Pinjaman aktif'), (string) $active)
-                ->description(__('Portofolio berjalan'))
-                ->descriptionIcon(Heroicon::OutlinedCheckCircle)
-                ->color('success'),
+                ->description(__('Portofolio berjalan')),
             Stat::make(__('Total outstanding'), 'Rp '.number_format($outstanding))
-                ->description(__('Sisa pokok seluruh pinjaman'))
-                ->descriptionIcon(Heroicon::OutlinedBanknotes)
-                ->color('primary'),
+                ->description(__('Sisa pokok seluruh pinjaman')),
         ];
     }
 }

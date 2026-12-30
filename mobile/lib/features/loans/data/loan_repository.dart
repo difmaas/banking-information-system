@@ -24,12 +24,56 @@ class LoanRepository {
 
   Future<List<Installment>> getInstallments(int loanId) async {
     final data = await _api.getList(ApiEndpoints.installments(loanId));
-    return data.map(Installment.fromJson).toList();
+    return data
+        .map((item) => Installment.fromJson(item, loanId: loanId))
+        .toList();
   }
 
   Future<List<Payment>> getPayments(int loanId) async {
     final data = await _api.getList(ApiEndpoints.payments(loanId));
     return data.map(Payment.fromJson).toList();
+  }
+
+  Future<PayoffQuote> getPayoffQuote(int loanId) async {
+    final data = await _api.getMap(ApiEndpoints.payoffQuote(loanId));
+    return PayoffQuote.fromJson(data);
+  }
+
+  Future<PaymentResult> payInstallment({
+    required int loanId,
+    int? installmentId,
+    List<int>? installmentIds,
+    required double amount,
+    required String pin,
+    String? idempotencyKey,
+  }) async {
+    final selectedIds = installmentIds;
+    final data = await _api.postMap(
+      ApiEndpoints.payments(loanId),
+      data: <String, dynamic>{
+        if (selectedIds != null && selectedIds.isNotEmpty)
+          'installment_ids': selectedIds
+        else
+          'installment_id': ?installmentId,
+        'amount': amount,
+        'pin': pin,
+      },
+      idempotencyKey: idempotencyKey,
+    );
+    return PaymentResult.fromJson(data);
+  }
+
+  Future<PaymentResult> payoffLoan({
+    required int loanId,
+    required String pin,
+    String? idempotencyKey,
+  }) async {
+    final data = await _api.postMap(
+      ApiEndpoints.payoff(loanId),
+      data: <String, dynamic>{'pin': pin},
+      idempotencyKey: idempotencyKey,
+    );
+    return PaymentResult.fromJson(data);
   }
 
   Future<Loan> apply({

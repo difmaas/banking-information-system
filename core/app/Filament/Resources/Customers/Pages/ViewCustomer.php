@@ -3,14 +3,17 @@
 namespace App\Filament\Resources\Customers\Pages;
 
 use App\Filament\Resources\Customers\CustomerResource;
+use App\Modules\Banking\Services\BankingService;
 use App\Modules\Cis\Services\CisService;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use RuntimeException;
 
 class ViewCustomer extends ViewRecord
 {
@@ -63,6 +66,41 @@ class ViewCustomer extends ViewRecord
                     $this->record->refresh();
 
                     Notification::make()->success()->title('Skrining AML tersimpan.')->send();
+                }),
+            Action::make('topup_account')
+                ->label('Top Up Rekening')
+                ->visible(fn (): bool => (auth()->user()?->can('lns.payment') || auth()->user()?->can('gls.manage')) ?? false)
+                ->form([
+                    TextInput::make('amount')
+                        ->label('Nominal Top Up')
+                        ->numeric()
+                        ->required()
+                        ->minValue(1),
+                    TextInput::make('description')
+                        ->label('Catatan')
+                        ->maxLength(255)
+                        ->placeholder('Setoran dana ke rekening nasabah'),
+                ])
+                ->action(function (array $data): void {
+                    try {
+                        $banking = app(BankingService::class);
+                        $account = $banking->ensureCustomerAccount($this->record);
+                        $transfer = $banking->topUp(
+                            $account,
+                            (float) $data['amount'],
+                            (string) ($data['description'] ?? ''),
+                            auth()->id(),
+                        );
+                        $this->record->refresh();
+
+                        Notification::make()
+                            ->success()
+                            ->title('Saldo rekening ditambahkan.')
+                            ->body('Saldo saat ini Rp '.number_format((float) ($transfer->customer_balance_after ?? 0), 2, ',', '.').'.')
+                            ->send();
+                    } catch (RuntimeException $exception) {
+                        Notification::make()->danger()->title('Top up gagal')->body($exception->getMessage())->send();
+                    }
                 }),
             EditAction::make(),
         ];

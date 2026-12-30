@@ -48,6 +48,11 @@ class HttpCoreGateway implements CoreGateway
         return $this->requestList('GET', '/api/internal/v1/customers/'.$customerId.'/notifications');
     }
 
+    public function getCustomerAccount(int $customerId): array
+    {
+        return $this->request('GET', '/api/internal/v1/customers/'.$customerId.'/account');
+    }
+
     public function getLoanProducts(): array
     {
         return $this->requestList('GET', '/api/internal/v1/loan-products');
@@ -94,11 +99,26 @@ class HttpCoreGateway implements CoreGateway
         return $this->requestList('GET', '/api/internal/v1/customers/'.$customerId.'/loans/'.$loanId.'/payments');
     }
 
+    public function getCustomerLoanPayoffQuote(int $customerId, int $loanId): array
+    {
+        return $this->request('GET', '/api/internal/v1/customers/'.$customerId.'/loans/'.$loanId.'/payoff-quote');
+    }
+
+    public function payCustomerLoan(int $customerId, int $loanId, array $data, ?string $idempotencyKey = null): array
+    {
+        return $this->request('POST', '/api/internal/v1/customers/'.$customerId.'/loans/'.$loanId.'/payments', $data, $idempotencyKey);
+    }
+
+    public function payoffCustomerLoan(int $customerId, int $loanId, ?string $idempotencyKey = null): array
+    {
+        return $this->request('POST', '/api/internal/v1/customers/'.$customerId.'/loans/'.$loanId.'/payoff', [], $idempotencyKey);
+    }
+
     /**
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
-    private function request(string $method, string $path, array $payload = []): array
+    private function request(string $method, string $path, array $payload = [], ?string $idempotencyKey = null): array
     {
         $body = $payload === [] ? '' : json_encode($payload, JSON_THROW_ON_ERROR);
         $token = (string) config('services.core.service_token');
@@ -112,7 +132,7 @@ class HttpCoreGateway implements CoreGateway
             HmacSigner::headers($method, $path, $body, $token, $secret),
         );
 
-        $idempotencyKey = request()->header('Idempotency-Key');
+        $idempotencyKey ??= request()->header('Idempotency-Key');
 
         $headers['Idempotency-Key'] = is_string($idempotencyKey) && $idempotencyKey !== ''
             ? $idempotencyKey

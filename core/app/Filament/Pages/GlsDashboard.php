@@ -9,7 +9,7 @@ use Filament\Pages\Page;
  */
 class GlsDashboard extends Page
 {
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-book-open';
+    protected static string|\BackedEnum|null $navigationIcon = null;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Modules';
 

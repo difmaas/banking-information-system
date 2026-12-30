@@ -12,8 +12,6 @@ use App\Filament\Pages\Payment;
 use App\Filament\Pages\VerifyLoan;
 use App\Filament\Resources\Customers\CustomerResource;
 use App\Models\User;
-use BackedEnum;
-use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Widget;
 
 class BackOfficeHeroWidget extends Widget
@@ -68,7 +66,7 @@ class BackOfficeHeroWidget extends Widget
     }
 
     /**
-     * @return array<int, array{label: string, description: string, url: string, icon: BackedEnum}>
+     * @return array<int, array{label: string, description: string, url: string}>
      */
     private function shortcuts(?User $user): array
     {
@@ -77,26 +75,25 @@ class BackOfficeHeroWidget extends Widget
         }
 
         $items = [
-            ['lns.verify', 'Verifikasi Awal', 'Periksa pengajuan baru', VerifyLoan::getUrl(), Heroicon::OutlinedClipboardDocumentCheck],
-            ['lns.analyze', 'Analisis Kelayakan', 'Input survei dan jaminan', AnalyzeLoan::getUrl(), Heroicon::OutlinedMagnifyingGlass],
-            ['lns.approve', 'Persetujuan', 'Tinjau pengajuan siap putus', Approval::getUrl(), Heroicon::OutlinedHandThumbUp],
-            ['lns.disburse', 'Akad & Pencairan', 'Proses akad dan pencairan', Disbursement::getUrl(), Heroicon::OutlinedBanknotes],
-            ['lns.payment', 'Pembayaran Angsuran', 'Catat pembayaran nasabah', Payment::getUrl(), Heroicon::OutlinedReceiptPercent],
-            ['reports.view', 'Laporan Kredit', 'Portofolio, aging, dan provisi', CreditReport::getUrl(), Heroicon::OutlinedChartBar],
-            ['gls.view', 'Laporan Keuangan', 'Neraca dan buku besar', FinancialReport::getUrl(), Heroicon::OutlinedBookOpen],
-            ['audit.view', 'Audit Trail', 'Jejak aktivitas pengguna', AuditTrail::getUrl(), Heroicon::OutlinedClock],
-            ['cis.view', 'Nasabah', 'Data dan profil nasabah', CustomerResource::getUrl('index'), Heroicon::OutlinedUsers],
+            ['lns.verify', 'Verifikasi Awal', 'Periksa pengajuan baru', VerifyLoan::getUrl()],
+            ['lns.analyze', 'Analisis Kelayakan', 'Input survei dan jaminan', AnalyzeLoan::getUrl()],
+            ['lns.approve', 'Persetujuan', 'Tinjau pengajuan siap putus', Approval::getUrl()],
+            ['lns.disburse', 'Akad & Pencairan', 'Proses akad dan pencairan', Disbursement::getUrl()],
+            ['lns.payment', 'Pembayaran Angsuran', 'Catat pembayaran nasabah', Payment::getUrl()],
+            ['reports.view', 'Laporan Kredit', 'Portofolio, aging, dan provisi', CreditReport::getUrl()],
+            ['gls.view', 'Laporan Keuangan', 'Neraca dan buku besar', FinancialReport::getUrl()],
+            ['audit.view', 'Audit Trail', 'Jejak aktivitas pengguna', AuditTrail::getUrl()],
+            ['cis.view', 'Nasabah', 'Data dan profil nasabah', CustomerResource::getUrl('index')],
         ];
 
         $shortcuts = [];
 
-        foreach ($items as [$permission, $label, $description, $url, $icon]) {
+        foreach ($items as [$permission, $label, $description, $url]) {
             if ($user->can($permission)) {
                 $shortcuts[] = [
                     'label' => $label,
                     'description' => $description,
                     'url' => $url,
-                    'icon' => $icon,
                 ];
             }
         }

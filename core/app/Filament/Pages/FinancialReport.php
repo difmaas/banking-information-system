@@ -6,7 +6,6 @@ use App\Services\ReportService;
 use BackedEnum;
 use Carbon\CarbonInterface;
 use Filament\Pages\Page;
-use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -14,7 +13,7 @@ class FinancialReport extends Page
 {
     protected string $view = 'filament.pages.financial-report';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBookOpen;
+    protected static string|BackedEnum|null $navigationIcon = null;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Laporan';
 

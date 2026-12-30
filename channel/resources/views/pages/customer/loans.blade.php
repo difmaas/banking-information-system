@@ -126,7 +126,7 @@ new #[Title('Pinjaman')] class extends Component
                             <p class="text-xs font-medium text-muted-foreground">{{ __(':percent% sisa pokok', ['percent' => number_format($progress, 0)]) }}</p>
                             <x-ui.button href="{{ route('customer.installments', ['loan' => $loan['id']]) }}" variant="outline" size="sm" wire:navigate>
                                 <x-lucide-receipt-text class="size-4" />
-                                {{ __('Angsuran') }}
+                                {{ ($loan['status'] ?? '') === 'Aktif' ? __('Bayar Angsuran') : __('Angsuran') }}
                             </x-ui.button>
                         </div>
                     </div>

@@ -27,6 +27,8 @@ new #[Title('Ajukan Kredit')] class extends Component
 
     public string $simulationError = '';
 
+    public string $submitError = '';
+
     public bool $needsPin = false;
 
     public string $pin = '';
@@ -116,6 +118,7 @@ new #[Title('Ajukan Kredit')] class extends Component
     public function previousStep(): void
     {
         $this->cancelPin();
+        $this->submitError = '';
         $this->resetValidation();
         $this->step = max(1, $this->step - 1);
     }
@@ -128,6 +131,8 @@ new #[Title('Ajukan Kredit')] class extends Component
 
     public function submit()
     {
+        $this->submitError = '';
+
         $rules = array_merge($this->loanRules(), [
             'purpose' => ['required', 'string', 'max:255'],
         ]);
@@ -157,6 +162,8 @@ new #[Title('Ajukan Kredit')] class extends Component
 
     public function confirmAndSubmit()
     {
+        $this->submitError = '';
+
         $this->validate([
             'pin' => ['required', 'digits:6'],
         ], $this->validationMessages());
@@ -371,16 +378,70 @@ new #[Title('Ajukan Kredit')] class extends Component
 
     private function submitApplication()
     {
-        app(CoreGateway::class)->storeCustomerLoan(auth()->id(), [
-            'product_id' => $this->product_id,
-            'amount' => (float) $this->amount,
-            'tenor_months' => (int) $this->tenor_months,
-            'purpose' => $this->purpose,
-        ]);
+        try {
+            app(CoreGateway::class)->storeCustomerLoan(auth()->id(), [
+                'product_id' => $this->product_id,
+                'amount' => (float) $this->amount,
+                'tenor_months' => (int) $this->tenor_months,
+                'purpose' => $this->purpose,
+            ]);
+        } catch (CoreGatewayException $exception) {
+            $this->handleSubmitFailure($exception);
+
+            return null;
+        } catch (ConnectionException) {
+            $this->failSubmission('Core banking tidak dapat dihubungi. Silakan coba lagi nanti.');
+
+            return null;
+        }
 
         $this->dispatch('toast', type: 'success', description: 'Pengajuan kredit berhasil dibuat.');
 
         return redirect()->route('customer.loans');
+    }
+
+    private function handleSubmitFailure(CoreGatewayException $exception): void
+    {
+        $payload = $exception->payload;
+        $fieldErrors = data_get($payload, 'errors');
+        $hasFieldError = false;
+
+        if (is_array($fieldErrors)) {
+            foreach (['product_id', 'amount', 'tenor_months', 'purpose'] as $field) {
+                $message = data_get($fieldErrors, $field.'.0');
+
+                if (is_string($message) && $message !== '') {
+                    $this->addError($field, $message);
+                    $hasFieldError = true;
+                }
+            }
+        }
+
+        $message = data_get($payload, 'message');
+        $message = is_string($message) && trim($message) !== ''
+            ? trim($message)
+            : 'Pengajuan kredit gagal dikirim. Silakan coba lagi.';
+
+        if (! $hasFieldError) {
+            $lowerMessage = strtolower($message);
+
+            if (
+                str_contains($lowerMessage, 'kyc')
+                || str_contains($lowerMessage, 'skrining aml')
+                || str_contains($lowerMessage, 'pep')
+                || str_contains($lowerMessage, 'sanksi')
+            ) {
+                $message .= ' Hubungi petugas bank untuk menyelesaikan verifikasi sebelum mengajukan kredit.';
+            }
+        }
+
+        $this->failSubmission($message);
+    }
+
+    private function failSubmission(string $message): void
+    {
+        $this->submitError = $message;
+        $this->dispatch('toast', type: 'error', description: $message);
     }
 }; ?>
 
@@ -645,6 +706,16 @@ new #[Title('Ajukan Kredit')] class extends Component
                 </div>
 
                 <form wire:submit="submit" class="mt-5 space-y-5">
+                    @if ($submitError !== '')
+                        <x-ui.alert tone="danger">
+                            <x-lucide-circle-alert />
+                            <x-ui.alert-description>
+                                <p class="font-bold">{{ __('Pengajuan belum dapat dikirim') }}</p>
+                                <p class="mt-1">{{ $submitError }}</p>
+                            </x-ui.alert-description>
+                        </x-ui.alert>
+                    @endif
+
                     <dl class="grid gap-3 sm:grid-cols-2">
                         <div class="rounded-2xl border-[1.5px] border-foreground/15 bg-muted/50 px-4 py-3">
                             <dt class="portal-label">{{ __('Produk Kredit') }}</dt>

@@ -13,6 +13,8 @@ class LinesRelationManager extends RelationManager
 {
     protected static string $relationship = 'lines';
 
+    protected static ?string $title = 'Baris Jurnal';
+
     protected function canCreate(): bool
     {
         return false;
@@ -48,6 +50,7 @@ class LinesRelationManager extends RelationManager
         return $schema
             ->components([
                 Select::make('account_id')
+                    ->label('Akun')
                     ->relationship('account', 'name')
                     ->required(),
             ]);
@@ -58,25 +61,34 @@ class LinesRelationManager extends RelationManager
         return $table
             ->recordTitleAttribute('account_id')
             ->columns([
+                TextColumn::make('account.code')
+                    ->label('Kode')
+                    ->fontFamily('mono')
+                    ->size('sm'),
                 TextColumn::make('account.name')
-                    ->searchable(),
+                    ->label('Akun')
+                    ->searchable()
+                    ->weight('medium'),
                 TextColumn::make('debit')
-                    ->numeric()
+                    ->label('Debit')
+                    ->money('IDR')
+                    ->alignEnd()
                     ->sortable(),
                 TextColumn::make('credit')
-                    ->numeric()
+                    ->label('Kredit')
+                    ->money('IDR')
+                    ->alignEnd()
                     ->sortable(),
                 TextColumn::make('created_at')
+                    ->label('Dibuat')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')
+                    ->label('Diperbarui')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-            ])
-            ->filters([
-                //
             ]);
     }
 }

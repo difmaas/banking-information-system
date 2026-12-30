@@ -58,4 +58,23 @@ class Payment extends Model
     {
         return $this->reversal()->exists();
     }
+
+    /**
+     * @return array<int, int>
+     */
+    public function installmentNumbers(): array
+    {
+        $allocations = $this->relationLoaded('allocations')
+            ? $this->allocations
+            : $this->allocations()->with('installment')->get();
+
+        return $allocations
+            ->pluck('installment.number')
+            ->filter(fn (mixed $number): bool => $number !== null)
+            ->map(fn (mixed $number): int => (int) $number)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+    }
 }

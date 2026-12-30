@@ -50,32 +50,45 @@ class RestructureRequestsRelationManager extends RelationManager
             ->defaultSort('created_at', 'desc')
             ->columns([
                 TextColumn::make('status')
+                    ->label('Status')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
                         'Disetujui' => 'success',
                         'Ditolak' => 'danger',
                         default => 'warning',
                     }),
-                TextColumn::make('type'),
+                TextColumn::make('type')
+                    ->label('Jenis'),
                 TextColumn::make('new_tenor_months')
-                    ->label('Tenor Baru'),
+                    ->label('Tenor Baru')
+                    ->alignEnd()
+                    ->placeholder('-'),
                 TextColumn::make('new_interest_rate')
-                    ->label('Bunga Baru (%)'),
+                    ->label('Bunga Baru (%)')
+                    ->numeric(2)
+                    ->suffix('%')
+                    ->alignEnd()
+                    ->placeholder('-'),
                 TextColumn::make('reason')
-                    ->wrap(),
+                    ->label('Alasan')
+                    ->wrap()
+                    ->limit(80),
                 TextColumn::make('requester.name')
-                    ->label('Diajukan Oleh'),
+                    ->label('Diajukan Oleh')
+                    ->placeholder('-'),
                 TextColumn::make('approver.name')
                     ->label('Diproses Oleh')
                     ->placeholder('-'),
                 TextColumn::make('rejection_reason')
                     ->label('Alasan Penolakan')
                     ->placeholder('-')
-                    ->wrap(),
+                    ->wrap()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('processed_at')
                     ->label('Diproses')
                     ->dateTime()
-                    ->placeholder('-'),
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->label('Diajukan')
                     ->dateTime(),

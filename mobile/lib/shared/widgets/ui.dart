@@ -1041,6 +1041,7 @@ class BottomActionBar extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         child: Center(
+          heightFactor: 1,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
             child: Container(
@@ -1081,10 +1082,12 @@ class InstallmentRow extends StatelessWidget {
     super.key,
     required this.item,
     this.showBreakdown = false,
+    this.onPay,
   });
 
   final Installment item;
   final bool showBreakdown;
+  final VoidCallback? onPay;
 
   @override
   Widget build(BuildContext context) {
@@ -1133,6 +1136,32 @@ class InstallmentRow extends StatelessWidget {
                       : 'Jatuh tempo ${Formatters.date(item.dueDate)}',
                   style: AppTheme.typeCaption,
                 ),
+                if (item.hasOverdue)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      item.daysPastDue > 0
+                          ? 'Terlambat ${item.daysPastDue} hari'
+                          : 'Terlambat',
+                      style: AppTheme.typeCaption.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.danger,
+                      ),
+                    ),
+                  ),
+                if (!item.isPaid && item.penaltyOutstanding > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      'Denda ${Formatters.currency(item.penaltyOutstanding)}',
+                      style: AppTheme.typeCaption.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.danger,
+                      ),
+                    ),
+                  ),
                 if (hasBreakdown)
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
@@ -1141,6 +1170,20 @@ class InstallmentRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTheme.typeCaption.copyWith(fontSize: 12),
+                    ),
+                  ),
+                if (!item.isPaid &&
+                    item.payableAmount > 0 &&
+                    (item.payableAmount - item.amount).abs() > 0.01)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      'Sisa tagihan ${Formatters.currency(item.payableAmount)}',
+                      style: AppTheme.typeCaption.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.ink,
+                      ),
                     ),
                   ),
               ],
@@ -1161,6 +1204,26 @@ class InstallmentRow extends StatelessWidget {
               ),
               const SizedBox(height: 5),
               StatusChip(item.status),
+              if (onPay != null && item.isPayable) ...[
+                const SizedBox(height: 6),
+                OutlinedButton(
+                  onPressed: onPay,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 30),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 3,
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                    textStyle: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  child: const Text('Bayar'),
+                ),
+              ],
             ],
           ),
         ],

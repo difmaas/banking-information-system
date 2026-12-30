@@ -109,6 +109,13 @@ new #[Title('Beranda')] class extends Component
     ]));
     $quickActions = [
         [
+            'label' => __('Rekening Nasabah'),
+            'description' => __('Saldo & mutasi rekening'),
+            'href' => route('customer.account'),
+            'icon' => 'landmark',
+            'tone' => 'bg-brand-sky',
+        ],
+        [
             'label' => __('Ajukan Kredit'),
             'description' => __('Mulai pengajuan baru'),
             'href' => route('customer.loans.create'),
@@ -215,7 +222,7 @@ new #[Title('Beranda')] class extends Component
         </div>
     </div>
 
-    <section aria-label="{{ __('Aksi cepat') }}" class="grid gap-3 sm:grid-cols-3">
+    <section aria-label="{{ __('Aksi cepat') }}" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         @foreach ($quickActions as $action)
             <a
                 href="{{ $action['href'] }}"

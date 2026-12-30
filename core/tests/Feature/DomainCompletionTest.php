@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Models\AuditLog;
 use App\Models\SystemParameter;
 use App\Models\User;
+use App\Modules\Banking\Services\BankingService;
 use App\Modules\Cis\Models\Customer;
 use App\Modules\Cis\Services\CisService;
 use App\Modules\Gls\Models\Journal;
 use App\Modules\Lns\Models\Loan;
 use App\Modules\Lns\Services\LnsService;
+use Database\Seeders\DomainSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use RuntimeException;
 use Tests\TestCase;
@@ -19,6 +21,29 @@ class DomainCompletionTest extends TestCase
     use RefreshDatabase;
 
     protected $seed = true;
+
+    public function test_domain_seeder_repairs_incomplete_demo_customer_kyc(): void
+    {
+        $customer = Customer::query()->where('channel_user_id', 1)->firstOrFail();
+        $customer->forceFill([
+            'kyc_identity_ok' => false,
+            'kyc_address_ok' => false,
+            'kyc_documents_ok' => false,
+            'kyc_status' => 'Belum Verifikasi',
+            'kyc_verified_at' => null,
+            'aml_checked_at' => null,
+        ])->save();
+
+        $this->seed(DomainSeeder::class);
+
+        $customer->refresh();
+
+        $this->assertTrue($customer->kyc_identity_ok);
+        $this->assertTrue($customer->kyc_address_ok);
+        $this->assertTrue($customer->kyc_documents_ok);
+        $this->assertSame('Terverifikasi', $customer->kyc_status);
+        $this->assertNotNull($customer->aml_checked_at);
+    }
 
     public function test_customer_profile_update_is_audited(): void
     {
@@ -299,6 +324,13 @@ class DomainCompletionTest extends TestCase
             ->whereIn('status', ['Belum Lunas', 'Sebagian'])
             ->get()
             ->sum(fn ($installment): float => $installment->remainingAmount()), 2);
+
+        app(BankingService::class)->topUp(
+            app(BankingService::class)->ensureCustomerAccount($loan->customer),
+            $remainingDue + 500,
+            'Top up untuk pengujian pembayaran lebih bayar.',
+            $teller->id,
+        );
 
         $result = $service->recordPayment($loan->id, [
             'amount' => $remainingDue + 500,

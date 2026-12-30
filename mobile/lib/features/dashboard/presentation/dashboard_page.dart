@@ -22,7 +22,8 @@ class DashboardPage extends ConsumerWidget {
     final notificationsAsync = ref.watch(notificationsProvider);
 
     final userName = profileAsync.value?.name ?? 'Nasabah';
-    final notifications = notificationsAsync.value ?? const <LoanNotification>[];
+    final notifications =
+        notificationsAsync.value ?? const <LoanNotification>[];
     final loans = loansAsync.value ?? const <Loan>[];
     final outstanding = loans
         .where((loan) => loan.isActive)
@@ -83,7 +84,11 @@ class DashboardPage extends ConsumerWidget {
                   AppCard(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     children: [
-                      for (var i = 0; i < notifications.take(3).length; i++) ...[
+                      for (
+                        var i = 0;
+                        i < notifications.take(3).length;
+                        i++
+                      ) ...[
                         if (i != 0) const ListDivider(indent: 16),
                         _NotificationRow(notification: notifications[i]),
                       ],
@@ -95,6 +100,14 @@ class DashboardPage extends ConsumerWidget {
                   'Layanan',
                   subtitle: 'Akses cepat fitur utama',
                 ),
+                _BentoWideActionTile(
+                  icon: Icons.account_balance_outlined,
+                  label: 'Rekening Nasabah',
+                  subtitle: 'Saldo dan mutasi rekening',
+                  accent: AppTheme.lime,
+                  onTap: () => context.go('/profile/account'),
+                ),
+                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
@@ -503,6 +516,105 @@ class _LoanRow extends StatelessWidget {
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BentoWideActionTile extends StatelessWidget {
+  const _BentoWideActionTile({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        boxShadow: AppTheme.hardShadowSm,
+      ),
+      child: Material(
+        color: AppTheme.surface,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+          side: const BorderSide(color: AppTheme.ink, width: 1.25),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: accent,
+                    border: Border.all(color: AppTheme.ink, width: 1.1),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, size: 20, color: AppTheme.ink),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppTheme.surfaceAlt,
+                    border: Border.all(color: AppTheme.ink, width: 1),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 15,
+                    color: AppTheme.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -3,7 +3,6 @@
 namespace App\Filament\Widgets;
 
 use App\Services\ReportService;
-use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -21,18 +20,11 @@ class JournalOverviewWidget extends StatsOverviewWidget
 
         return [
             Stat::make(__('Total debit'), 'Rp '.number_format($trial['total_debit']))
-                ->description(__('Mutasi debit tercatat'))
-                ->descriptionIcon(Heroicon::OutlinedArrowsRightLeft)
-                ->color('primary'),
+                ->description(__('Mutasi debit tercatat')),
             Stat::make(__('Total kredit'), 'Rp '.number_format($trial['total_credit']))
-                ->description(__('Mutasi kredit tercatat'))
-                ->descriptionIcon(Heroicon::OutlinedArrowsRightLeft)
-                ->color('info'),
+                ->description(__('Mutasi kredit tercatat')),
             Stat::make(__('Status neraca'), $balanced ? __('Seimbang') : __('Tidak seimbang'))
-                ->description($balanced ? __('Saldo debit dan kredit seimbang') : __('Periksa jurnal tidak seimbang'))
-                ->descriptionIcon($balanced ? Heroicon::OutlinedCheckCircle : Heroicon::OutlinedExclamationTriangle)
-                ->descriptionColor($balanced ? 'success' : 'danger')
-                ->color($balanced ? 'success' : 'danger'),
+                ->description($balanced ? __('Saldo debit dan kredit seimbang') : __('Periksa jurnal tidak seimbang')),
         ];
     }
 }

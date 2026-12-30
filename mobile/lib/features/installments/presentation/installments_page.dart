@@ -6,6 +6,7 @@ import '../../../core/models/models.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/widgets/ui.dart';
 import '../../loans/data/loan_providers.dart';
+import '../../loans/presentation/loan_payment_sheet.dart';
 
 /// Combined installment schedule and payment history across all loans.
 class InstallmentsPage extends ConsumerStatefulWidget {
@@ -17,6 +18,21 @@ class InstallmentsPage extends ConsumerStatefulWidget {
 
 class _InstallmentsPageState extends ConsumerState<InstallmentsPage> {
   int _tab = 0;
+
+  Future<void> _pay(Installment item, List<Installment> installments) async {
+    if (!item.isPayable || item.loanId <= 0) return;
+    final result = await showLoanPaymentSheet(
+      context,
+      loanId: item.loanId,
+      installment: item,
+      installments: installments
+          .where((installment) => installment.loanId == item.loanId)
+          .toList(),
+    );
+    if (result != null && mounted) {
+      await showPaymentSuccessDialog(context, result, payoff: false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -103,7 +119,12 @@ class _InstallmentsPageState extends ConsumerState<InstallmentsPage> {
                         children: [
                           for (var i = 0; i < items.length; i++) ...[
                             if (i != 0) const ListDivider(),
-                            InstallmentRow(item: items[i]),
+                            InstallmentRow(
+                              item: items[i],
+                              onPay: items[i].isPayable && items[i].loanId > 0
+                                  ? () => _pay(items[i], items)
+                                  : null,
+                            ),
                           ],
                         ],
                       ),

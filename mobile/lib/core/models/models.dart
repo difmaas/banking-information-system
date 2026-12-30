@@ -17,6 +17,15 @@ class _Json {
       ? value.toDouble()
       : double.tryParse(value.toString()) ?? fallback;
 
+  static bool boolean(dynamic value, [bool fallback = false]) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    final text = value?.toString().trim().toLowerCase();
+    if (text == 'true' || text == '1') return true;
+    if (text == 'false' || text == '0') return false;
+    return fallback;
+  }
+
   static List<String> strings(dynamic value) {
     if (value is! List) return const <String>[];
     return value.map((item) => item.toString()).toList();
@@ -260,36 +269,87 @@ class Loan {
 
 class Installment {
   const Installment({
+    this.id = 0,
+    this.loanId = 0,
     required this.number,
     required this.dueDate,
     required this.amount,
     required this.status,
     this.principal = 0,
     this.interest = 0,
+    this.remainingAmount = 0,
+    this.totalOutstanding = 0,
+    this.penaltyOutstanding = 0,
+    this.isOverdue = false,
+    this.daysPastDue = 0,
     this.paidAt,
   });
 
-  factory Installment.fromJson(Map<String, dynamic> json) {
+  factory Installment.fromJson(Map<String, dynamic> json, {int? loanId}) {
+    final status = _Json.str(json['status']);
+    final normalized = status.trim().toLowerCase();
+    final paid = normalized == 'lunas';
+    final amount = _Json.number(json['amount']);
+    final remaining = json['remaining_amount'] == null
+        ? (paid ? 0.0 : amount)
+        : _Json.number(json['remaining_amount']);
+    final outstanding = json['total_outstanding'] == null
+        ? remaining
+        : _Json.number(json['total_outstanding']);
+
     return Installment(
+      id: _Json.integer(json['id']),
+      loanId: loanId ?? _Json.integer(json['loan_id']),
       number: _Json.integer(json['number']),
       dueDate: _Json.str(json['due_date']),
-      amount: _Json.number(json['amount']),
-      status: _Json.str(json['status']),
+      amount: amount,
+      status: status,
       principal: _Json.number(json['principal']),
       interest: _Json.number(json['interest']),
+      remainingAmount: remaining,
+      totalOutstanding: outstanding,
+      penaltyOutstanding: _Json.number(json['penalty_outstanding']),
+      isOverdue: _Json.boolean(json['is_overdue']),
+      daysPastDue: _Json.integer(json['days_past_due']),
       paidAt: json['paid_at']?.toString(),
     );
   }
 
+  final int id;
+  final int loanId;
   final int number;
   final String dueDate;
   final double amount;
   final String status;
   final double principal;
   final double interest;
+  final double remainingAmount;
+  final double totalOutstanding;
+  final double penaltyOutstanding;
+  final bool isOverdue;
+  final int daysPastDue;
   final String? paidAt;
 
-  bool get isPaid => status.toLowerCase().contains('lunas');
+  bool get isPaid => status.trim().toLowerCase() == 'lunas';
+
+  bool get hasOverdue => !isPaid && (isOverdue || daysPastDue > 0);
+
+  bool get isPartiallyPaid => status.toLowerCase().contains('sebagian');
+
+  bool get isPayable {
+    final normalized = status.trim().toLowerCase();
+    if (id <= 0 || isPaid) return false;
+    return !normalized.contains('batal') &&
+        !normalized.contains('hapus') &&
+        !normalized.contains('ditolak');
+  }
+
+  double get payableAmount {
+    if (isPaid) return 0;
+    if (totalOutstanding > 0) return totalOutstanding;
+    if (remainingAmount > 0) return remainingAmount;
+    return amount;
+  }
 }
 
 class Payment {
@@ -316,6 +376,111 @@ class Payment {
   final double amount;
   final String paidAt;
   final String reference;
+}
+
+class PaymentResult {
+  const PaymentResult({
+    required this.id,
+    required this.amount,
+    required this.paidAt,
+    required this.reference,
+    required this.status,
+    this.installmentNumber,
+    this.installmentNumbers = const <int>[],
+    this.principalAmount = 0,
+    this.interestAmount = 0,
+    this.penaltyAmount = 0,
+    this.advanceAmount = 0,
+  });
+
+  factory PaymentResult.fromJson(Map<String, dynamic> json) {
+    final rawInstallment = json['installment_number'];
+    final rawNumbers = json['installment_numbers'];
+    final numbers = rawNumbers is List
+        ? rawNumbers.map(_Json.integer).where((number) => number > 0).toList()
+        : <int>[];
+    return PaymentResult(
+      id: _Json.integer(json['id']),
+      installmentNumber: rawInstallment == null
+          ? null
+          : _Json.integer(rawInstallment),
+      installmentNumbers: numbers,
+      amount: _Json.number(json['amount']),
+      principalAmount: _Json.number(json['principal_amount']),
+      interestAmount: _Json.number(json['interest_amount']),
+      penaltyAmount: _Json.number(json['penalty_amount']),
+      advanceAmount: _Json.number(json['advance_amount']),
+      paidAt: _Json.str(json['paid_at']),
+      reference: _Json.str(json['reference']),
+      status: _Json.str(json['status']),
+    );
+  }
+
+  final int id;
+  final int? installmentNumber;
+  final List<int> installmentNumbers;
+  final double amount;
+  final double principalAmount;
+  final double interestAmount;
+  final double penaltyAmount;
+  final double advanceAmount;
+  final String paidAt;
+  final String reference;
+  final String status;
+
+  bool get hasAdvance => advanceAmount > 0.001;
+}
+
+class PayoffQuote {
+  const PayoffQuote({
+    required this.loanId,
+    required this.principal,
+    required this.accruedInterest,
+    required this.penalty,
+    required this.total,
+    this.asOf = '-',
+    this.advanceBalance = 0,
+  });
+
+  factory PayoffQuote.fromJson(Map<String, dynamic> json) {
+    return PayoffQuote(
+      loanId: _Json.integer(json['loan_id']),
+      asOf: _Json.str(json['as_of']),
+      principal: _Json.number(json['principal']),
+      accruedInterest: _Json.number(json['accrued_interest']),
+      penalty: _Json.number(json['penalty']),
+      total: _Json.number(json['total']),
+      advanceBalance: _Json.number(json['advance_balance']),
+    );
+  }
+
+  final int loanId;
+  final String asOf;
+  final double principal;
+  final double accruedInterest;
+  final double penalty;
+  final double total;
+  final double advanceBalance;
+}
+
+class PinStatus {
+  const PinStatus({
+    required this.hasPin,
+    required this.isLocked,
+    this.remainingLockSeconds = 0,
+  });
+
+  factory PinStatus.fromJson(Map<String, dynamic> json) {
+    return PinStatus(
+      hasPin: _Json.boolean(json['has_pin']),
+      isLocked: _Json.boolean(json['is_locked']),
+      remainingLockSeconds: _Json.integer(json['remaining_lock_seconds']),
+    );
+  }
+
+  final bool hasPin;
+  final bool isLocked;
+  final int remainingLockSeconds;
 }
 
 class LoanNotification {
@@ -422,4 +587,96 @@ class LoanSimulation {
       totalPayment: total,
     );
   }
+}
+
+class CustomerAccount {
+  const CustomerAccount({
+    required this.bankName,
+    required this.accountNumber,
+    required this.accountHolderName,
+    required this.balance,
+    this.mutations = const <AccountMutation>[],
+  });
+
+  factory CustomerAccount.fromJson(Map<String, dynamic> json) {
+    final rawMutations = json['mutations'];
+    return CustomerAccount(
+      bankName: _Json.str(json['bank_name'], 'Bank Mitra'),
+      accountNumber: _Json.str(json['account_number']),
+      accountHolderName: _Json.str(json['account_holder_name']),
+      balance: _Json.number(json['balance']),
+      mutations: rawMutations is List
+          ? rawMutations
+                .whereType<Map>()
+                .map(
+                  (item) =>
+                      AccountMutation.fromJson(Map<String, dynamic>.from(item)),
+                )
+                .toList()
+          : const <AccountMutation>[],
+    );
+  }
+
+  final String bankName;
+  final String accountNumber;
+  final String accountHolderName;
+  final double balance;
+  final List<AccountMutation> mutations;
+}
+
+class AccountMutation {
+  const AccountMutation({
+    required this.id,
+    required this.reference,
+    required this.type,
+    required this.typeLabel,
+    required this.direction,
+    required this.directionLabel,
+    required this.amount,
+    this.balanceAfter,
+    this.description = '',
+    this.transferredAt,
+  });
+
+  factory AccountMutation.fromJson(Map<String, dynamic> json) {
+    final type = _Json.str(json['type'], '');
+    final direction = _Json.str(json['direction'], 'out');
+    return AccountMutation(
+      id: _Json.integer(json['id']),
+      reference: _Json.str(json['reference']),
+      type: type,
+      typeLabel: _Json.str(
+        json['type_label'],
+        type.isEmpty ? '-' : type.replaceFirst(type[0], type[0].toUpperCase()),
+      ),
+      direction: direction,
+      directionLabel: _Json.str(
+        json['direction_label'],
+        direction == 'in' ? 'Masuk' : 'Keluar',
+      ),
+      amount: _Json.number(json['amount']),
+      balanceAfter: json['balance_after'] == null
+          ? null
+          : _Json.number(json['balance_after']),
+      description: _Json.str(json['description'], ''),
+      transferredAt: json['transferred_at']?.toString(),
+    );
+  }
+
+  final int id;
+  final String reference;
+  final String type;
+  final String typeLabel;
+  final String direction;
+  final String directionLabel;
+  final double amount;
+  final double? balanceAfter;
+  final String description;
+  final String? transferredAt;
+
+  bool get isIncoming => direction == 'in';
+  bool get isDisbursement => type == 'disbursement';
+  bool get isPayment => type == 'payment';
+  bool get isReversal => type == 'reversal';
+  bool get isTopUp => type == 'topup';
 }

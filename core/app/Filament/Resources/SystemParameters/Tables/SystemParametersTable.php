@@ -11,11 +11,28 @@ class SystemParametersTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->defaultSort('key')
             ->columns([
-                TextColumn::make('key')->searchable(),
-                TextColumn::make('value')->searchable()->limit(60),
-                TextColumn::make('description')->limit(60),
-                TextColumn::make('updated_at')->dateTime()->sortable(),
+                TextColumn::make('key')
+                    ->label('Kunci')
+                    ->searchable()
+                    ->sortable()
+                    ->fontFamily('mono')
+                    ->weight('medium'),
+                TextColumn::make('value')
+                    ->label('Nilai')
+                    ->searchable()
+                    ->limit(50)
+                    ->wrap(),
+                TextColumn::make('description')
+                    ->label('Keterangan')
+                    ->limit(60)
+                    ->wrap()
+                    ->placeholder('-'),
+                TextColumn::make('updated_at')
+                    ->label('Diperbarui')
+                    ->dateTime()
+                    ->sortable(),
             ])
             ->recordActions([
                 EditAction::make(),

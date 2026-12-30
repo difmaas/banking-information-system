@@ -12,6 +12,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 Route::middleware(['auth', 'verified', 'pin.setup'])->group(function () {
     Route::livewire('dashboard', 'pages::customer.dashboard')->name('dashboard');
 
+    Route::livewire('customer/account', 'pages::customer.account')->name('customer.account');
     Route::livewire('customer/credit-history', 'pages::customer.credit-history')->name('customer.credit-history');
     Route::livewire('customer/loans', 'pages::customer.loans')->name('customer.loans');
     Route::livewire('customer/loans/create', 'pages::customer.loan-application')->name('customer.loans.create');

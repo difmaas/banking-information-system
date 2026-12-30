@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/account/presentation/account_page.dart';
 import '../features/auth/data/auth_providers.dart';
 import '../features/auth/presentation/login_page.dart';
 import '../features/auth/presentation/register_page.dart';
@@ -14,6 +15,7 @@ import '../features/loans/presentation/loans_page.dart';
 import '../features/profile/presentation/credit_history_page.dart';
 import '../features/profile/presentation/documents_page.dart';
 import '../features/profile/presentation/edit_profile_page.dart';
+import '../features/profile/presentation/pin_page.dart';
 import '../features/profile/presentation/profile_page.dart';
 import '../shared/widgets/app_shell.dart';
 
@@ -111,6 +113,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'credit-history',
                     builder: (context, state) => const CreditHistoryPage(),
+                  ),
+                  GoRoute(
+                    path: 'account',
+                    builder: (context, state) => const AccountPage(),
+                  ),
+                  GoRoute(
+                    path: 'pin',
+                    builder: (context, state) => const PinPage(),
                   ),
                 ],
               ),

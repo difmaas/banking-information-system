@@ -223,6 +223,13 @@ class LnsServicingService
         return [$created, $total];
     }
 
+    public function refreshDelinquency(Loan $loan, CarbonInterface|string|null $asOf = null): void
+    {
+        $date = ($asOf === null ? now() : Carbon::parse($asOf))->startOfDay();
+
+        $this->updateDelinquency($loan, $date);
+    }
+
     private function updateDelinquency(Loan $loan, Carbon $asOf): void
     {
         $installments = $loan->installments()

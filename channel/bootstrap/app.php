@@ -31,10 +31,22 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (CoreGatewayException $exception, Request $request) {
+            $message = data_get($exception->payload, 'message');
+            $message = is_string($message) && trim($message) !== ''
+                ? $message
+                : $exception->getMessage();
+            $status = $exception->status >= 400 && $exception->status < 600
+                ? $exception->status
+                : 502;
+
+            if (! $request->is('api/*') && ! $request->expectsJson()) {
+                abort($status, $message);
+            }
+
             return response()->json([
-                'message' => $exception->getMessage(),
+                'message' => $message,
                 'errors' => $exception->payload,
-            ], $exception->status);
+            ], $status);
         });
 
         $exceptions->shouldRenderJsonWhen(

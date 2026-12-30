@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Approval;
+use App\Filament\Pages\BankFunds;
 use App\Filament\Pages\Payment as PaymentPage;
 use App\Filament\Pages\PaymentReceipt;
 use App\Filament\Pages\VerifyLoan;
@@ -11,6 +12,7 @@ use App\Filament\Resources\Roles\Pages\CreateRole;
 use App\Filament\Resources\Roles\RoleResource;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Modules\Banking\Services\BankingService;
 use App\Modules\Lns\Models\Loan;
 use App\Modules\Lns\Models\Payment;
 use App\Modules\Lns\Services\LnsService;
@@ -116,6 +118,7 @@ class BackOfficeAccessTest extends TestCase
             ['/admin/approval', 'komite@bis.test'],
             ['/admin/disbursement', 'teller@bis.test'],
             ['/admin/payment', 'teller@bis.test'],
+            ['/admin/bank-funds', 'teller@bis.test'],
             ['/admin/customers', 'staf@bis.test'],
             ['/admin/loans', 'staf@bis.test'],
             ['/admin/journals', 'komite@bis.test'],
@@ -156,6 +159,35 @@ class BackOfficeAccessTest extends TestCase
         $this->actingAs($staff)
             ->get(PaymentReceipt::getUrl(['payment' => $payment->id]))
             ->assertForbidden();
+    }
+
+    public function test_payment_receipt_lists_all_installments_paid_in_one_transaction(): void
+    {
+        $teller = User::query()->where('email', 'teller@bis.test')->firstOrFail();
+        $loan = Loan::query()->where('status', 'Aktif')->firstOrFail();
+        $installments = $loan->installments()
+            ->whereIn('status', ['Belum Lunas', 'Sebagian'])
+            ->orderBy('number')
+            ->limit(2)
+            ->get();
+        $amount = round($installments->sum(fn ($installment): float => $installment->totalOutstanding()), 2);
+
+        app(LnsService::class)->recordPayment($loan->id, [
+            'installment_ids' => $installments->pluck('id')->all(),
+            'amount' => $amount,
+            'reference' => 'PAY-MULTI-RECEIPT',
+        ], $teller->id);
+
+        $payment = Payment::query()->where('reference', 'PAY-MULTI-RECEIPT')->firstOrFail();
+        $expectedNumbers = $installments->pluck('number')->all();
+
+        $this->assertSame($expectedNumbers, $payment->installmentNumbers());
+
+        $this->actingAs($teller)
+            ->get(PaymentReceipt::getUrl(['payment' => $payment->id]))
+            ->assertOk()
+            ->assertSee($payment->reference)
+            ->assertSee(implode(', ', $expectedNumbers));
     }
 
     public function test_komite_can_view_customer_registration_data_and_analysis(): void
@@ -226,13 +258,104 @@ class BackOfficeAccessTest extends TestCase
 
         Livewire::test(PaymentPage::class)
             ->callTableAction('pay', $loan, [
-                'installment_id' => $installment->id,
-                'amount' => (float) $installment->amount,
+                'installment_count' => 1,
+                'amount' => $installment->totalOutstanding(),
                 'reference' => 'PAY-UI-TEST',
             ]);
 
         $this->assertTrue(Payment::query()->where('reference', 'PAY-UI-TEST')->exists());
         $this->assertSame('Lunas', $installment->refresh()->status);
+    }
+
+    public function test_teller_can_pay_multiple_oldest_installments_and_page_shows_overdue_status(): void
+    {
+        $teller = User::query()->where('email', 'teller@bis.test')->firstOrFail();
+        $loan = Loan::query()->where('status', 'Aktif')->firstOrFail();
+        $installments = $loan->installments()
+            ->whereIn('status', ['Belum Lunas', 'Sebagian'])
+            ->orderBy('number')
+            ->limit(2)
+            ->get();
+        $installments->first()->update(['due_date' => now()->subDays(3)->toDateString()]);
+        $amount = round($installments->sum(fn ($installment): float => $installment->totalOutstanding()), 2);
+
+        $this->actingAs($teller);
+
+        Livewire::test(PaymentPage::class)
+            ->assertSee('TERLAMBAT 3 hari')
+            ->callTableAction('pay', $loan, [
+                'installment_count' => 2,
+                'amount' => $amount,
+                'reference' => 'PAY-UI-MULTI',
+            ]);
+
+        $payment = Payment::query()->where('reference', 'PAY-UI-MULTI')->firstOrFail();
+        $this->assertSame($installments->pluck('number')->all(), $payment->installmentNumbers());
+        $this->assertSame('Lunas', $installments[0]->refresh()->status);
+        $this->assertSame('Lunas', $installments[1]->refresh()->status);
+    }
+
+    public function test_teller_payment_page_enforces_minimum_payment(): void
+    {
+        $teller = User::query()->where('email', 'teller@bis.test')->firstOrFail();
+        $loan = Loan::query()->where('status', 'Aktif')->firstOrFail();
+
+        $this->actingAs($teller);
+
+        Livewire::test(PaymentPage::class)
+            ->callTableAction('pay', $loan, [
+                'installment_count' => 1,
+                'amount' => 50000,
+                'reference' => 'PAY-UI-MINIMUM',
+            ]);
+
+        $this->assertFalse(Payment::query()->where('reference', 'PAY-UI-MINIMUM')->exists());
+    }
+
+    public function test_bank_funds_and_payment_show_bank_balances(): void
+    {
+        $teller = User::query()->where('email', 'teller@bis.test')->firstOrFail();
+
+        $this->actingAs($teller);
+
+        Livewire::test(BankFunds::class)
+            ->assertSee('Dana Bank')
+            ->assertSee('Bank BIS')
+            ->assertSee('Mutasi Dana Bank');
+
+        Livewire::test(PaymentPage::class)
+            ->assertSee('Dana Bank')
+            ->assertSee('Rekening Nasabah');
+    }
+
+    public function test_topup_table_action_adds_customer_balance(): void
+    {
+        $teller = User::query()->where('email', 'teller@bis.test')->firstOrFail();
+        $loan = Loan::query()->where('status', 'Aktif')->firstOrFail();
+        $account = app(BankingService::class)->ensureCustomerAccount($loan->customer);
+        $before = (float) $account->balance;
+
+        $this->actingAs($teller);
+
+        Livewire::test(PaymentPage::class)
+            ->callTableAction('topup', $loan, [
+                'amount' => 250000,
+                'description' => 'Top up pengujian UI',
+            ]);
+
+        $this->assertEqualsWithDelta($before + 250000, (float) $account->refresh()->balance, 0.01);
+    }
+
+    public function test_customer_view_shows_bank_account_details(): void
+    {
+        $staff = User::query()->where('email', 'staf@bis.test')->firstOrFail();
+
+        $this->actingAs($staff)
+            ->get('/admin/customers/1')
+            ->assertOk()
+            ->assertSee('Nomor Rekening')
+            ->assertSee('880800000001')
+            ->assertSee('Saldo Rekening');
     }
 
     public function test_admin_can_create_roles_and_permissions(): void

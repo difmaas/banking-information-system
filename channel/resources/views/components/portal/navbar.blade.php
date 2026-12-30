@@ -2,6 +2,7 @@
     $user = auth()->user();
     $navigation = [
         ['label' => __('Beranda'), 'href' => route('dashboard'), 'active' => request()->routeIs('dashboard')],
+        ['label' => __('Rekening'), 'href' => route('customer.account'), 'active' => request()->routeIs('customer.account')],
         ['label' => __('Pinjaman'), 'href' => route('customer.loans'), 'active' => request()->routeIs('customer.loans', 'customer.loans.create')],
         ['label' => __('Angsuran'), 'href' => route('customer.installments'), 'active' => request()->routeIs('customer.installments')],
         ['label' => __('Pembayaran'), 'href' => route('customer.payments'), 'active' => request()->routeIs('customer.payments', 'customer.payments.receipt')],

@@ -35,6 +35,16 @@ class CustomerInfolist
                     ->numeric()
                     ->placeholder('-'),
                 TextEntry::make('collectibility'),
+                TextEntry::make('account.bank_name')
+                    ->label('Bank')
+                    ->placeholder('-'),
+                TextEntry::make('account.account_number')
+                    ->label('Nomor Rekening')
+                    ->placeholder('-'),
+                TextEntry::make('account.balance')
+                    ->label('Saldo Rekening')
+                    ->formatStateUsing(fn ($state): string => $state === null ? '-' : 'Rp '.number_format((float) $state, 2, ',', '.'))
+                    ->placeholder('-'),
                 TextEntry::make('created_at')
                     ->dateTime()
                     ->placeholder('-'),

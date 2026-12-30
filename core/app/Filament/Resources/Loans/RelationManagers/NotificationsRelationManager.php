@@ -40,14 +40,19 @@ class NotificationsRelationManager extends RelationManager
             ->defaultSort('created_at', 'desc')
             ->columns([
                 TextColumn::make('status')
+                    ->label('Status')
                     ->badge()
                     ->searchable(),
                 TextColumn::make('title')
+                    ->label('Judul')
                     ->searchable()
-                    ->wrap(),
+                    ->wrap()
+                    ->weight('medium'),
                 TextColumn::make('message')
+                    ->label('Pesan')
                     ->searchable()
-                    ->wrap(),
+                    ->wrap()
+                    ->limit(80),
                 TextColumn::make('read_at')
                     ->label('Dibaca')
                     ->dateTime()

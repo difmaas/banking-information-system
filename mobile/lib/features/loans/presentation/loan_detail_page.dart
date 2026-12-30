@@ -7,6 +7,7 @@ import '../../../core/models/models.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/widgets/ui.dart';
 import '../data/loan_providers.dart';
+import 'loan_payment_sheet.dart';
 
 /// Loan detail with installment schedule and payment history tabs.
 class LoanDetailPage extends ConsumerStatefulWidget {
@@ -20,6 +21,32 @@ class LoanDetailPage extends ConsumerStatefulWidget {
 
 class _LoanDetailPageState extends ConsumerState<LoanDetailPage> {
   int _tab = 0;
+
+  Future<void> _payInstallment(
+    Installment item,
+    List<Installment> installments,
+  ) async {
+    final result = await showLoanPaymentSheet(
+      context,
+      loanId: widget.loanId,
+      installment: item,
+      installments: installments,
+    );
+    if (result != null && mounted) {
+      await showPaymentSuccessDialog(context, result, payoff: false);
+    }
+  }
+
+  Future<void> _payoff() async {
+    final result = await showLoanPaymentSheet(
+      context,
+      loanId: widget.loanId,
+      payoff: true,
+    );
+    if (result != null && mounted) {
+      await showPaymentSuccessDialog(context, result, payoff: true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +72,15 @@ class _LoanDetailPageState extends ConsumerState<LoanDetailPage> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
             children: [
               _LoanHeroCard(loan: loan),
+              if (loan.isActive) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  key: const Key('loan-payoff-button'),
+                  onPressed: _payoff,
+                  icon: const Icon(Icons.task_alt_rounded, size: 18),
+                  label: const Text('Lunasi Pinjaman'),
+                ),
+              ],
               if (loan.rejectionReason != null &&
                   loan.rejectionReason!.isNotEmpty) ...[
                 const SizedBox(height: 14),
@@ -109,6 +145,9 @@ class _LoanDetailPageState extends ConsumerState<LoanDetailPage> {
                               InstallmentRow(
                                 item: items[i],
                                 showBreakdown: true,
+                                onPay: items[i].isPayable
+                                    ? () => _payInstallment(items[i], items)
+                                    : null,
                               ),
                             ],
                           ],

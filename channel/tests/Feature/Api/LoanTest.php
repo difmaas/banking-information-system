@@ -1,5 +1,7 @@
 <?php
 
+use App\Contracts\CoreGateway;
+use App\Exceptions\CoreGatewayException;
 use App\Models\IdempotencyKey;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -25,6 +27,27 @@ test('idempotency key replays the original response', function () {
         ->assertHeader('Idempotent-Replay', 'true');
 
     expect($second->json('data.id'))->toBe($first->json('data.id'));
+});
+
+test('api loan application returns the core kyc rejection message', function () {
+    Sanctum::actingAs(User::factory()->create());
+
+    $gateway = Mockery::mock(CoreGateway::class);
+    $gateway->shouldReceive('storeCustomerLoan')->once()->andThrow(
+        new CoreGatewayException('Core request failed: 422', 422, [
+            'message' => 'Verifikasi KYC belum lengkap.',
+        ]),
+    );
+    app()->instance(CoreGateway::class, $gateway);
+
+    $this->postJson('/api/v1/loans', [
+        'product_id' => 1,
+        'amount' => 5000000,
+        'tenor_months' => 12,
+        'purpose' => 'Modal usaha',
+    ], ['Idempotency-Key' => (string) Str::uuid()])
+        ->assertStatus(422)
+        ->assertJsonPath('message', 'Verifikasi KYC belum lengkap.');
 });
 
 test('api loan application requires purpose', function () {

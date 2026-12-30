@@ -9,17 +9,17 @@
 
 <div class="space-y-5 text-sm">
     @if ($analysis === null)
-        <p class="rounded-xl border border-dashed border-bis-line bg-bis-paper px-4 py-6 text-center text-bis-muted-foreground">
+        <p class="border border-dashed border-bis-line bg-bis-paper px-4 py-6 text-center text-bis-muted-foreground">
             {{ __('Analisis kelayakan belum tersedia.') }}
         </p>
     @else
-        <dl class="grid gap-3 rounded-xl border border-bis-line bg-bis-paper/60 px-4 py-3 sm:grid-cols-2">
+        <dl class="grid gap-4 border border-bis-line px-4 py-3 sm:grid-cols-2">
             <div>
                 <dt class="bis-label">{{ __('Analis') }}</dt>
-                <dd class="mt-1 font-semibold text-bis-ink">{{ $analysis->analyst?->name ?? '-' }}</dd>
+                <dd class="mt-1 font-medium text-bis-ink">{{ $analysis->analyst?->name ?? '-' }}</dd>
             </div>
             <div>
-                <dt class="bis-label">{{ __('Rekomendasi Sistem') }}</dt>
+                <dt class="bis-label">{{ __('Rekomendasi sistem') }}</dt>
                 <dd class="mt-1">
                     <x-core.pill :tone="$analysis->recommendation === 'Layak' ? 'success' : 'danger'">
                         {{ $analysis->recommendation }}
@@ -29,14 +29,14 @@
         </dl>
 
         <div>
-            <p class="bis-label">{{ __('4 Kriteria') }}</p>
-            <dl class="mt-2 divide-y divide-bis-line overflow-hidden rounded-xl border border-bis-line bg-white">
+            <p class="bis-label">{{ __('Empat kriteria kelayakan') }}</p>
+            <dl class="mt-2 divide-y divide-bis-line-soft border border-bis-line">
                 @foreach ($items as $label => $ok)
                     <div class="flex items-center justify-between gap-4 px-4 py-2.5">
-                        <dt class="font-medium text-bis-ink">{{ $label }}</dt>
+                        <dt class="text-bis-ink">{{ $label }}</dt>
                         <dd>
                             <x-core.pill :tone="$ok ? 'success' : 'danger'">
-                                {{ $ok ? __('Sesuai') : __('Tidak') }}
+                                {{ $ok ? __('Sesuai') : __('Tidak sesuai') }}
                             </x-core.pill>
                         </dd>
                     </div>
@@ -45,13 +45,13 @@
         </div>
 
         <dl class="grid gap-4 sm:grid-cols-2">
-            <div class="rounded-xl border border-bis-line bg-white p-4">
-                <dt class="bis-label">{{ __('Hasil Survei') }}</dt>
-                <dd class="mt-1.5 whitespace-pre-line font-medium text-bis-ink">{{ $analysis->survey_result ?? '-' }}</dd>
+            <div class="border border-bis-line p-4">
+                <dt class="bis-label">{{ __('Hasil survei') }}</dt>
+                <dd class="mt-1.5 whitespace-pre-line text-bis-ink">{{ $analysis->survey_result ?? '-' }}</dd>
             </div>
-            <div class="rounded-xl border border-bis-line bg-white p-4">
-                <dt class="bis-label">{{ __('Data Jaminan') }}</dt>
-                <dd class="mt-1.5 whitespace-pre-line font-medium text-bis-ink">{{ $analysis->collateral ?? '-' }}</dd>
+            <div class="border border-bis-line p-4">
+                <dt class="bis-label">{{ __('Data jaminan') }}</dt>
+                <dd class="mt-1.5 whitespace-pre-line text-bis-ink">{{ $analysis->collateral ?? '-' }}</dd>
             </div>
         </dl>
     @endif

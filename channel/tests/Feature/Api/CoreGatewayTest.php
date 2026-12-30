@@ -64,6 +64,71 @@ test('http gateway fetches customer notifications from core', function () {
     Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->url(), '/api/internal/v1/customers/1/notifications'));
 });
 
+test('http gateway forwards explicit idempotency keys for payment and payoff', function () {
+    Http::fake([
+        'http://localhost:8001/api/internal/v1/customers/1/loans/2/payments' => Http::response([
+            'id' => 10,
+            'reference' => 'CHN-TEST',
+        ], 201),
+        'http://localhost:8001/api/internal/v1/customers/1/loans/2/payoff' => Http::response([
+            'id' => 11,
+            'reference' => 'CHN-PAYOFF-TEST',
+        ]),
+        'http://localhost:8001/api/internal/v1/customers/1/loans/2/payoff-quote' => Http::response([
+            'loan_id' => 2,
+            'principal' => 100000,
+            'accrued_interest' => 0,
+            'penalty' => 0,
+            'total' => 100000,
+        ]),
+    ]);
+
+    $gateway = new HttpCoreGateway;
+    $gateway->payCustomerLoan(1, 2, ['installment_id' => 3, 'amount' => 100000.0], 'payment-key');
+    $gateway->payoffCustomerLoan(1, 2, 'payoff-key');
+    $quote = $gateway->getCustomerLoanPayoffQuote(1, 2);
+
+    expect($quote['total'])->toBe(100000);
+
+    Http::assertSent(fn (HttpRequest $request): bool => $request->method() === 'POST'
+        && str_ends_with($request->url(), '/customers/1/loans/2/payments')
+        && $request->hasHeader('Idempotency-Key', 'payment-key')
+        && (int) $request['installment_id'] === 3
+        && (float) $request['amount'] === 100000.0
+        && ! isset($request['pin']));
+
+    Http::assertSent(fn (HttpRequest $request): bool => $request->method() === 'POST'
+        && str_ends_with($request->url(), '/customers/1/loans/2/payoff')
+        && $request->hasHeader('Idempotency-Key', 'payoff-key'));
+
+    Http::assertSent(fn (HttpRequest $request): bool => $request->method() === 'GET'
+        && str_ends_with($request->url(), '/customers/1/loans/2/payoff-quote'));
+});
+
+test('http gateway forwards installment ids for multi-installment payment', function () {
+    Http::fake([
+        'http://localhost:8001/api/internal/v1/customers/1/loans/2/payments' => Http::response([
+            'id' => 12,
+            'reference' => 'CHN-MULTI-TEST',
+            'installment_numbers' => [3, 4],
+        ], 201),
+    ]);
+
+    $result = (new HttpCoreGateway)->payCustomerLoan(1, 2, [
+        'installment_ids' => [3, 4],
+        'amount' => 200000.0,
+    ], 'multi-key');
+
+    expect($result['installment_numbers'])->toBe([3, 4]);
+
+    Http::assertSent(fn (HttpRequest $request): bool => $request->method() === 'POST'
+        && str_ends_with($request->url(), '/customers/1/loans/2/payments')
+        && $request->hasHeader('Idempotency-Key', 'multi-key')
+        && $request['installment_ids'] === [3, 4]
+        && ! isset($request['installment_id'])
+        && ! isset($request['pin']));
+});
+
 test('http gateway maps core errors to CoreGatewayException', function () {
     Http::fake([
         'http://localhost:8001/api/internal/v1/customers/1' => Http::response([

@@ -12,6 +12,8 @@ class ApiEndpoints {
   static const String documentRequirements = '/me/documents/requirements';
   static const String creditHistory = '/me/credit-history';
   static const String notifications = '/me/notifications';
+  static const String account = '/me/account';
+  static const String pin = '/auth/pin';
 
   static const String products = '/products';
   static const String loans = '/loans';
@@ -21,4 +23,8 @@ class ApiEndpoints {
   static String installments(int loanId) => '/loans/$loanId/installments';
 
   static String payments(int loanId) => '/loans/$loanId/payments';
+
+  static String payoffQuote(int loanId) => '/loans/$loanId/payoff-quote';
+
+  static String payoff(int loanId) => '/loans/$loanId/payoff';
 }

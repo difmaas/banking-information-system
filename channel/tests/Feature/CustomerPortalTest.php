@@ -9,6 +9,7 @@ test('nasabah can open customer portal pages', function (string $route) {
     $this->get(route($route))->assertOk();
 })->with([
     'dashboard',
+    'customer.account',
     'customer.profile',
     'customer.documents',
     'customer.credit-history',
@@ -63,7 +64,7 @@ test('portal navigation only shows active credit and account features', function
 
     $response = $this->get(route('dashboard'))->assertOk();
 
-    foreach (['Beranda', 'Pinjaman', 'Angsuran', 'Pembayaran', 'Riwayat Kredit', 'Pengaturan'] as $menu) {
+    foreach (['Beranda', 'Rekening', 'Pinjaman', 'Angsuran', 'Pembayaran', 'Riwayat Kredit', 'Pengaturan'] as $menu) {
         $response->assertSee($menu);
     }
 
@@ -175,4 +176,43 @@ test('payment receipt page shows the reference', function () {
     $this->get(route('customer.payments.receipt', ['ref' => 'PAY-000001']))
         ->assertOk()
         ->assertSee('PAY-000001');
+});
+
+test('payment history and receipt show every installment paid in one transaction', function () {
+    $this->actingAs(User::factory()->create());
+
+    $gateway = Mockery::mock(CoreGateway::class);
+    $gateway->shouldReceive('getCustomerLoans')->twice()->andReturn([
+        ['id' => 2, 'product' => 'Kredit Multiguna', 'amount' => 1200000],
+    ]);
+    $gateway->shouldReceive('getCustomerLoanPayments')->twice()->andReturn([
+        [
+            'id' => 20,
+            'installment_number' => 1,
+            'installment_numbers' => [1, 2],
+            'type' => 'payment',
+            'amount' => 210000.0,
+            'principal_amount' => 180000.0,
+            'interest_amount' => 25000.0,
+            'penalty_amount' => 5000.0,
+            'advance_amount' => 0.0,
+            'paid_at' => '2026-12-10',
+            'reference' => 'PAY-MULTI-TEST',
+        ],
+    ]);
+    app()->instance(CoreGateway::class, $gateway);
+
+    $this->get(route('customer.payments'))
+        ->assertOk()
+        ->assertSee('PAY-MULTI-TEST')
+        ->assertSee('Angsuran ke-1, 2');
+
+    $this->get(route('customer.payments.receipt', ['ref' => 'PAY-MULTI-TEST']))
+        ->assertOk()
+        ->assertSee('PAY-MULTI-TEST')
+        ->assertSee('1, 2')
+        ->assertSee('Pokok')
+        ->assertSee('Bunga')
+        ->assertSee('Denda')
+        ->assertSee('Pembayaran Dimuka');
 });

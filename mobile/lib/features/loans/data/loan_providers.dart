@@ -31,6 +31,13 @@ final paymentsProvider = FutureProvider.family<List<Payment>, int>((ref, id) {
   return ref.watch(loanRepositoryProvider).getPayments(id);
 });
 
+final payoffQuoteProvider = FutureProvider.family<PayoffQuote, int>((
+  ref,
+  loanId,
+) {
+  return ref.watch(loanRepositoryProvider).getPayoffQuote(loanId);
+});
+
 /// Installments across every loan, flattened for the global schedule screen.
 final allInstallmentsProvider = FutureProvider<List<Installment>>((ref) async {
   final loans = await ref.watch(loansProvider.future);

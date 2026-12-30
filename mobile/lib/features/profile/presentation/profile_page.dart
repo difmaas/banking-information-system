@@ -59,6 +59,15 @@ class ProfilePage extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               _ProfileLinkTile(
+                icon: Icons.lock_outline_rounded,
+                title: 'PIN transaksi',
+                subtitle: 'Buat atau ubah PIN pembayaran',
+                accent: AppTheme.lime,
+                wide: true,
+                onTap: () => context.go('/profile/pin'),
+              ),
+              const SizedBox(height: 12),
+              _ProfileLinkTile(
                 icon: Icons.history_edu_outlined,
                 title: 'Riwayat kredit',
                 subtitle: 'Catatan SLIK & kolektibilitas',

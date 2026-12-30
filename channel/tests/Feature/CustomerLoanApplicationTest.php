@@ -1,5 +1,7 @@
 <?php
 
+use App\Contracts\CoreGateway;
+use App\Exceptions\CoreGatewayException;
 use App\Models\User;
 use Livewire\Livewire;
 
@@ -122,4 +124,56 @@ test('loan application recalculates the simulation when amount or tenor changes'
         ->assertSet('simulation.monthly_installment', 479166.67)
         ->set('tenor_months', '6')
         ->assertSet('simulation.monthly_installment', 895833.33);
+});
+
+test('loan submission shows a clear error when core rejects incomplete kyc', function () {
+    $this->withSession(['pin_verified_at' => now()->timestamp]);
+    $this->actingAs(User::factory()->create());
+
+    $gateway = Mockery::mock(CoreGateway::class);
+    $gateway->shouldReceive('getLoanProducts')->once()->andReturn([
+        [
+            'id' => 1,
+            'name' => 'Kredit Multiguna',
+            'min_amount' => 1000000,
+            'max_amount' => 100000000,
+            'min_tenor_months' => 6,
+            'max_tenor_months' => 60,
+            'interest_rate' => 1.25,
+        ],
+    ]);
+    $gateway->shouldReceive('requiredDocuments')->once()->andReturn(['ktp', 'kk', 'slip_gaji']);
+    $gateway->shouldReceive('getCustomerDocuments')->once()->andReturn([
+        ['type' => 'ktp', 'name' => 'ktp.jpg'],
+        ['type' => 'kk', 'name' => 'kk.pdf'],
+        ['type' => 'slip_gaji', 'name' => 'slip-gaji.pdf'],
+    ]);
+    $gateway->shouldReceive('simulateInstallment')->andReturn([
+        'monthly_installment' => 895833.33,
+        'total_interest' => 375000,
+        'total_payment' => 5375000,
+        'tenor_months' => 6,
+    ]);
+    $gateway->shouldReceive('storeCustomerLoan')->once()->andThrow(
+        new CoreGatewayException('Core request failed: 422', 422, [
+            'message' => 'Verifikasi KYC belum lengkap.',
+        ]),
+    );
+
+    app()->instance(CoreGateway::class, $gateway);
+
+    $component = Livewire::test('pages::customer.loan-application')
+        ->set('step', 3)
+        ->set('amount', '5000000')
+        ->set('tenor_months', '6')
+        ->set('purpose', 'Modal usaha')
+        ->set('consent', true)
+        ->call('submit')
+        ->assertNoRedirect()
+        ->assertSee('Pengajuan belum dapat dikirim')
+        ->assertSee('Verifikasi KYC belum lengkap.');
+
+    expect($component->get('submitError'))
+        ->toContain('Verifikasi KYC belum lengkap.')
+        ->toContain('Hubungi petugas bank');
 });

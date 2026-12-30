@@ -2,11 +2,8 @@
 
 namespace App\Filament\Resources\LoanProducts\Tables;
 
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -15,48 +12,61 @@ class LoanProductsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->defaultSort('code')
             ->columns([
                 TextColumn::make('code')
-                    ->searchable(),
+                    ->label('Kode')
+                    ->searchable()
+                    ->sortable()
+                    ->fontFamily('mono')
+                    ->weight('medium'),
                 TextColumn::make('name')
-                    ->searchable(),
+                    ->label('Produk')
+                    ->searchable()
+                    ->sortable(),
                 TextColumn::make('min_amount')
-                    ->numeric()
+                    ->label('Minimal')
+                    ->money('IDR')
+                    ->alignEnd()
                     ->sortable(),
                 TextColumn::make('max_amount')
-                    ->numeric()
+                    ->label('Maksimal')
+                    ->money('IDR')
+                    ->alignEnd()
                     ->sortable(),
                 TextColumn::make('min_tenor_months')
-                    ->numeric()
+                    ->label('Tenor Min (bln)')
+                    ->alignEnd()
                     ->sortable(),
                 TextColumn::make('max_tenor_months')
-                    ->numeric()
+                    ->label('Tenor Maks (bln)')
+                    ->alignEnd()
                     ->sortable(),
                 TextColumn::make('interest_rate')
-                    ->numeric()
+                    ->label('Bunga (%)')
+                    ->numeric(2)
+                    ->suffix('%')
+                    ->alignEnd()
                     ->sortable(),
-                IconColumn::make('is_active')
-                    ->boolean(),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
                 TextColumn::make('created_at')
+                    ->label('Dibuat')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')
+                    ->label('Diperbarui')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
-            ->filters([
-                //
-            ])
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make(),
-            ])
-            ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
             ]);
     }
 }

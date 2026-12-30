@@ -4,6 +4,9 @@ namespace Database\Seeders;
 
 use App\Models\SystemParameter;
 use App\Models\User;
+use App\Modules\Banking\Models\BankAccount;
+use App\Modules\Banking\Models\FundTransfer;
+use App\Modules\Banking\Services\BankingService;
 use App\Modules\Cis\Models\CreditHistory;
 use App\Modules\Cis\Models\Customer;
 use App\Modules\Cis\Models\CustomerDocument;
@@ -29,6 +32,7 @@ class DomainSeeder extends Seeder
     {
         $this->seedParameters();
         $this->seedChartOfAccounts();
+        $this->seedBankAccountAndOpeningBalance();
         $product = $this->seedLoanProduct();
         $this->seedGlMappings($product);
         $customer = $this->seedCustomer($product);
@@ -67,6 +71,7 @@ class DomainSeeder extends Seeder
             'ppka_rate_kurang_lancar' => ['15', 'Tarif PPKA untuk kolektibilitas Kurang Lancar dalam persen.'],
             'ppka_rate_diragukan' => ['50', 'Tarif PPKA untuk kolektibilitas Diragukan dalam persen.'],
             'ppka_rate_macet' => ['100', 'Tarif PPKA untuk kolektibilitas Macet dalam persen.'],
+            'bank_initial_balance' => ['1000000000', 'Saldo awal dana rekening bank operasional.'],
         ];
 
         foreach ($parameters as $key => [$value, $description]) {
@@ -86,6 +91,7 @@ class DomainSeeder extends Seeder
             ['1360', 'Piutang Denda', 'Asset', 'Debit'],
             ['1400', 'Cadangan Kerugian Penurunan Nilai (CKPN)', 'Asset', 'Kredit'],
             ['2000', 'Kewajiban Pembayaran Dimuka', 'Liability', 'Kredit'],
+            ['3000', 'Modal/Saldo Awal', 'Equity', 'Kredit'],
             ['4000', 'Pendapatan Bunga', 'Revenue', 'Kredit'],
             ['4100', 'Pendapatan Denda', 'Revenue', 'Kredit'],
             ['5000', 'Beban Penghapusan Piutang', 'Expense', 'Debit'],
@@ -96,6 +102,44 @@ class DomainSeeder extends Seeder
             ChartOfAccount::query()->firstOrCreate(
                 ['code' => $code],
                 ['name' => $name, 'type' => $type, 'normal_balance' => $normalBalance],
+            );
+        }
+    }
+
+    private function seedBankAccountAndOpeningBalance(): void
+    {
+        $initial = (float) SystemParameter::value('bank_initial_balance', 1000000000);
+
+        $bank = BankAccount::query()->firstOrCreate(
+            ['account_number' => '1000000001'],
+            [
+                'name' => 'Rekening Operasional',
+                'bank_name' => 'Bank BIS',
+                'gl_account_code' => '1000',
+                'is_active' => true,
+            ],
+        );
+
+        $journal = Journal::query()->firstOrCreate(
+            ['reference' => 'OPEN-BANK-001'],
+            [
+                'date' => now()->subYears(2)->toDateString(),
+                'description' => 'Saldo awal rekening bank operasional',
+                'source_type' => BankAccount::class,
+                'source_id' => $bank->id,
+            ],
+        );
+
+        foreach ([
+            ['1000', $initial, 0],
+            ['3000', 0, $initial],
+        ] as [$code, $debit, $credit]) {
+            JournalLine::query()->firstOrCreate(
+                [
+                    'journal_id' => $journal->id,
+                    'account_id' => ChartOfAccount::query()->where('code', $code)->firstOrFail()->id,
+                ],
+                ['debit' => $debit, 'credit' => $credit],
             );
         }
     }
@@ -170,9 +214,25 @@ class DomainSeeder extends Seeder
         $analyst = User::query()->where('email', 'analis@bis.test')->firstOrFail();
         $teller = User::query()->where('email', 'teller@bis.test')->firstOrFail();
 
+        $kyc = [
+            'kyc_identity_ok' => true,
+            'kyc_address_ok' => true,
+            'kyc_documents_ok' => true,
+            'kyc_pep' => false,
+            'kyc_sanctions' => false,
+            'kyc_risk_level' => 'Rendah',
+            'kyc_status' => 'Terverifikasi',
+            'kyc_notes' => 'Sesuai dokumen identitas.',
+            'kyc_verified_at' => now()->subDays(5),
+            'kyc_verified_by' => $staf->id,
+            'aml_checked_at' => now()->subDays(5),
+            'aml_checked_by' => $analyst->id,
+            'aml_notes' => 'Tidak terindikasi PEP/sanksi.',
+        ];
+
         $customer = Customer::query()->firstOrCreate(
             ['channel_user_id' => 1],
-            [
+            array_merge([
                 'nik' => '3204012345678901',
                 'name' => 'Nasabah Demo',
                 'email' => 'nasabah@bis.test',
@@ -183,21 +243,20 @@ class DomainSeeder extends Seeder
                 'monthly_income' => 7500000,
                 'monthly_expense' => 2750000,
                 'collectibility' => 'Lancar',
-                'kyc_identity_ok' => true,
-                'kyc_address_ok' => true,
-                'kyc_documents_ok' => true,
-                'kyc_pep' => false,
-                'kyc_sanctions' => false,
-                'kyc_risk_level' => 'Rendah',
-                'kyc_status' => 'Terverifikasi',
-                'kyc_notes' => 'Sesuai dokumen identitas.',
-                'kyc_verified_at' => now()->subDays(5),
-                'kyc_verified_by' => $staf->id,
-                'aml_checked_at' => now()->subDays(5),
-                'aml_checked_by' => $analyst->id,
-                'aml_notes' => 'Tidak terindikasi PEP/sanksi.',
-            ],
+            ], $kyc),
         );
+
+        if (
+            ! $customer->kyc_identity_ok
+            || ! $customer->kyc_address_ok
+            || ! $customer->kyc_documents_ok
+            || $customer->aml_checked_at === null
+            || $customer->kyc_status !== 'Terverifikasi'
+        ) {
+            $customer->forceFill($kyc)->save();
+        }
+
+        app(BankingService::class)->ensureCustomerAccount($customer);
 
         foreach ([
             ['ktp', 'ktp.jpg', 'documents/1/ktp.jpg', 245760, 'image/jpeg'],
@@ -362,7 +421,68 @@ class DomainSeeder extends Seeder
             );
         }
 
+        $this->seedCustomerBankTransfers($customer, $loan);
+
         return $customer;
+    }
+
+    private function seedCustomerBankTransfers(Customer $customer, Loan $loan): void
+    {
+        $banking = app(BankingService::class);
+        $account = $banking->ensureCustomerAccount($customer);
+        $bank = BankAccount::query()->where('is_active', true)->orderBy('id')->first();
+
+        if ($bank === null || FundTransfer::query()->where('reference', 'TF-DISB-'.$loan->id)->exists()) {
+            return;
+        }
+
+        $initial = (float) SystemParameter::value('bank_initial_balance', 1000000000);
+        $customerBalance = 0.0;
+        $bankBalance = $initial;
+
+        $customerBalance = round($customerBalance + (float) $loan->amount, 2);
+        $bankBalance = round($bankBalance - (float) $loan->amount, 2);
+
+        FundTransfer::query()->create([
+            'reference' => 'TF-DISB-'.$loan->id,
+            'type' => 'disbursement',
+            'direction' => 'in',
+            'bank_account_id' => $bank->id,
+            'customer_account_id' => $account->id,
+            'loan_id' => $loan->id,
+            'payment_id' => null,
+            'amount' => $loan->amount,
+            'bank_balance_after' => $bankBalance,
+            'customer_balance_after' => $customerBalance,
+            'description' => 'Pencairan kredit #'.$loan->id.' ke rekening nasabah.',
+            'transferred_at' => $loan->disbursed_at ?? now(),
+            'created_by' => $loan->disbursed_by,
+        ]);
+
+        foreach ($loan->payments()->orderBy('paid_at')->orderBy('id')->get() as $payment) {
+            $customerBalance = round($customerBalance - (float) $payment->amount, 2);
+            $bankBalance = round($bankBalance + (float) $payment->amount, 2);
+
+            FundTransfer::query()->firstOrCreate(
+                ['reference' => 'TF-PAY-'.$payment->id],
+                [
+                    'type' => 'payment',
+                    'direction' => 'out',
+                    'bank_account_id' => $bank->id,
+                    'customer_account_id' => $account->id,
+                    'loan_id' => $loan->id,
+                    'payment_id' => $payment->id,
+                    'amount' => $payment->amount,
+                    'bank_balance_after' => $bankBalance,
+                    'customer_balance_after' => $customerBalance,
+                    'description' => 'Pembayaran kredit #'.$loan->id.' dari rekening nasabah.',
+                    'transferred_at' => $payment->paid_at ?? now(),
+                    'created_by' => $payment->teller_id,
+                ],
+            );
+        }
+
+        $account->update(['balance' => $customerBalance]);
     }
 
     private function seedWorkflowLoans(Customer $customer, LoanProduct $product): void

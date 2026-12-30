@@ -2,10 +2,14 @@
 
 namespace App\Modules\Cis\Models;
 
+use App\Modules\Banking\Models\CustomerAccount;
+use App\Modules\Banking\Models\FundTransfer;
 use App\Modules\Lns\Models\Loan;
 use App\Modules\Lns\Models\LoanNotification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Customer extends Model
 {
@@ -67,5 +71,15 @@ class Customer extends Model
     public function notifications(): HasMany
     {
         return $this->hasMany(LoanNotification::class);
+    }
+
+    public function account(): HasOne
+    {
+        return $this->hasOne(CustomerAccount::class);
+    }
+
+    public function accountTransfers(): HasManyThrough
+    {
+        return $this->hasManyThrough(FundTransfer::class, CustomerAccount::class, 'customer_id', 'customer_account_id');
     }
 }

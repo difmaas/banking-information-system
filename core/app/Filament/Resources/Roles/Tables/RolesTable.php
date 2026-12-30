@@ -14,13 +14,22 @@ class RolesTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->defaultSort('name')
             ->columns([
-                TextColumn::make('name')->searchable(),
-                TextColumn::make('guard_name')->searchable(),
+                TextColumn::make('name')
+                    ->label('Peran')
+                    ->searchable()
+                    ->sortable()
+                    ->weight('medium'),
                 TextColumn::make('permissions_count')
                     ->label('Jumlah Izin')
                     ->counts('permissions')
+                    ->alignEnd()
                     ->sortable(),
+                TextColumn::make('guard_name')
+                    ->label('Guard')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->recordActions([
                 ViewAction::make(),
