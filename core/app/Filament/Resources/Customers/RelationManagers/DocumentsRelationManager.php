@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Customers\RelationManagers;
 
+use App\Modules\Cis\Models\CustomerDocument;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -111,6 +113,25 @@ class DocumentsRelationManager extends RelationManager
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->recordActions([
+                Action::make('preview')
+                    ->label('Lihat')
+                    ->url(fn (CustomerDocument $record): string => route('admin.customers.documents.file', [
+                        'customer' => $this->getOwnerRecord()->getKey(),
+                        'document' => $record->getKey(),
+                    ]))
+                    ->openUrlInNewTab()
+                    ->visible(fn (): bool => auth()->user()?->can('cis.document.view') ?? false),
+                Action::make('download')
+                    ->label('Unduh')
+                    ->url(fn (CustomerDocument $record): string => route('admin.customers.documents.file', [
+                        'customer' => $this->getOwnerRecord()->getKey(),
+                        'document' => $record->getKey(),
+                        'download' => 1,
+                    ]))
+                    ->openUrlInNewTab()
+                    ->visible(fn (): bool => auth()->user()?->can('cis.document.view') ?? false),
             ]);
     }
 }

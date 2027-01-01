@@ -21,6 +21,7 @@ class RolePermissionSeeder extends Seeder
             'cis.view',
             'cis.manage',
             'cis.kyc',
+            'cis.document.view',
             'lns.view',
             'lns.verify',
             'lns.analyze',
@@ -45,12 +46,12 @@ class RolePermissionSeeder extends Seeder
 
         $roles = [
             'Admin' => [
-                'cis.view', 'cis.manage', 'lns.manage',
+                'cis.view', 'cis.manage', 'cis.document.view', 'lns.manage',
                 'gls.view', 'gls.manage', 'users.manage', 'parameters.manage', 'audit.view', 'reports.view',
             ],
-            'StafKredit' => ['cis.view', 'cis.kyc', 'lns.view', 'lns.verify'],
-            'AnalisKredit' => ['cis.view', 'lns.view', 'lns.analyze'],
-            'Komite' => ['cis.view', 'lns.view', 'lns.approve', 'lns.reverse', 'lns.restructure', 'lns.write_off', 'gls.view', 'reports.view'],
+            'StafKredit' => ['cis.view', 'cis.kyc', 'cis.document.view', 'lns.view', 'lns.verify'],
+            'AnalisKredit' => ['cis.view', 'cis.document.view', 'lns.view', 'lns.analyze'],
+            'Komite' => ['cis.view', 'cis.document.view', 'lns.view', 'lns.approve', 'lns.reverse', 'lns.restructure', 'lns.write_off', 'gls.view', 'reports.view'],
             'Teller' => ['cis.view', 'lns.view', 'lns.disburse', 'lns.payment'],
         ];
 

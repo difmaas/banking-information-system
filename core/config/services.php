@@ -43,4 +43,12 @@ return [
         'nonce_ttl' => (int) env('CORE_SERVICE_NONCE_TTL', 600),
     ],
 
+    'channel' => [
+        // Base URL and shared credentials used to fetch customer documents.
+        'base_url' => env('CHANNEL_BASE_URL', 'http://localhost:8000'),
+        'service_token' => env('CORE_SERVICE_TOKEN'),
+        'hmac_secret' => env('CORE_SERVICE_SECRET'),
+        'timeout' => (int) env('CHANNEL_TIMEOUT', 10),
+    ],
+
 ];
