@@ -2,7 +2,7 @@
     <div class="flex flex-col gap-6">
         <x-auth-header
             :title="__('Atur ulang kata sandi')"
-            :description="__('Masukkan kata sandi baru Anda di bawah ini.')"
+            :description="__('Masukkan kode OTP dari email dan kata sandi baru Anda.')"
         />
 
         <x-auth-session-status :status="session('status')" />
@@ -16,19 +16,36 @@
 
         <form method="POST" action="{{ route('password.update') }}" class="flex flex-col gap-5">
             @csrf
-            <input type="hidden" name="token" value="{{ request()->route('token') }}">
-
             <x-ui.field>
                 <x-ui.field-label for="email">{{ __('Email') }}</x-ui.field-label>
                 <x-ui.input
                     id="email"
                     name="email"
                     type="email"
-                    :value="request('email')"
+                    :value="old('email', $email ?? request('email'))"
                     required
                     autocomplete="email"
                 />
                 <x-ui.field-error :messages="$errors->get('email')" />
+            </x-ui.field>
+
+
+            <x-ui.field>
+                <x-ui.field-label for="otp_code">{{ __('Kode OTP') }}</x-ui.field-label>
+                <x-ui.input
+                    id="otp_code"
+                    name="otp_code"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    :value="old('otp_code')"
+                    required
+                    autofocus
+                    placeholder="••••••"
+                    class="text-center text-lg font-extrabold tracking-[0.4em]"
+                />
+                <x-ui.field-error :messages="$errors->get('otp_code')" />
             </x-ui.field>
 
             <x-ui.field>
@@ -60,7 +77,7 @@
             </x-ui.field>
 
             <x-ui.button type="submit" class="w-full" data-test="reset-password-button">
-                {{ __('Atur ulang kata sandi') }}
+                {{ __('Verifikasi dan Atur Ulang Kata Sandi') }}
             </x-ui.button>
         </form>
     </div>

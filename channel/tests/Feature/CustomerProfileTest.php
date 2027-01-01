@@ -3,6 +3,7 @@
 use App\Contracts\CoreGateway;
 use App\Exceptions\CoreGatewayException;
 use App\Models\User;
+use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
 
 test('profile information and contact details can be updated', function () {
@@ -45,10 +46,19 @@ test('email is stored in lowercase so the user can still log in', function () {
 
     $this->post(route('logout'));
 
+    Mail::fake();
+
     $this->post(route('login.store'), [
         'email' => 'Test@Example.com',
         'password' => 'password',
-    ]);
+    ])->assertRedirect(route('login.otp.show'));
+
+    $this->assertGuest();
+
+    $this->post(route('login.otp.verify'), [
+        'otp_code' => captureOtpCode($user->email),
+    ])->assertSessionHasNoErrors()
+        ->assertRedirect(route('dashboard', absolute: false));
 
     $this->assertAuthenticatedAs($user);
 });

@@ -21,10 +21,6 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string|null $phone
  * @property Carbon|null $terms_accepted_at
  * @property string|null $privacy_policy_version
- * @property string|null $pin_hash
- * @property Carbon|null $pin_set_at
- * @property int $pin_failed_attempts
- * @property Carbon|null $pin_locked_until
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string|null $two_factor_secret
@@ -35,7 +31,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'nik', 'phone', 'terms_accepted_at', 'privacy_policy_version', 'password'])]
-#[Hidden(['password', 'pin_hash', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -52,19 +48,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'terms_accepted_at' => 'datetime',
             'password' => 'hashed',
-            'pin_set_at' => 'datetime',
-            'pin_locked_until' => 'datetime',
         ];
-    }
-
-    public function hasPin(): bool
-    {
-        return filled($this->pin_hash);
-    }
-
-    public function isPinLocked(): bool
-    {
-        return $this->pin_locked_until?->isFuture() ?? false;
     }
 
     /**

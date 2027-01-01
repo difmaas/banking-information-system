@@ -2,7 +2,9 @@
 
 use App\Contracts\CoreGateway;
 use App\Exceptions\CoreGatewayException;
+use App\Models\OtpChallenge;
 use App\Models\User;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Mockery;
@@ -24,7 +26,9 @@ function livewireInstallmentRows(): array
     ];
 }
 
-test('customer can pay an installment from the web portal with pin confirmation', function () {
+test('customer can pay an installment from the web portal with OTP confirmation', function () {
+    Mail::fake();
+
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -52,7 +56,7 @@ test('customer can pay an installment from the web portal with pin confirmation'
         ]);
     app()->instance(CoreGateway::class, $gateway);
 
-    Livewire::test('pages::customer.installments')
+    $component = Livewire::test('pages::customer.installments')
         ->call('openPaymentModal', 7)
         ->assertSet('showPaymentModal', true)
         ->assertSet('paymentAmount', '100000')
@@ -67,8 +71,14 @@ test('customer can pay an installment from the web portal with pin confirmation'
         ->assertSee('saldo di muka')
         ->set('paymentAmount', '50000')
         ->call('fillFullInstallmentAmount')
-        ->assertSet('paymentAmount', '100000')
-        ->set('pin', '654321')
+        ->assertSet('paymentAmount', '100000');
+
+    $component->call('requestPaymentOtp')
+        ->assertHasNoErrors()
+        ->assertSet('otpChallengeId', fn (string $id): bool => Str::isUuid($id))
+        ->assertDispatched('toast');
+
+    $component->set('otpCode', captureOtpCode($user->email))
         ->call('submitPayment')
         ->assertHasNoErrors()
         ->assertSet('showPaymentModal', false)
@@ -79,7 +89,9 @@ test('customer can pay an installment from the web portal with pin confirmation'
         ->assertDispatched('toast');
 });
 
-test('customer web payment rejects a wrong pin without calling core', function () {
+test('customer web payment rejects a wrong OTP without calling core', function () {
+    Mail::fake();
+
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -93,18 +105,23 @@ test('customer web payment rejects a wrong pin without calling core', function (
     $gateway->shouldReceive('payCustomerLoan')->never();
     app()->instance(CoreGateway::class, $gateway);
 
-    Livewire::test('pages::customer.installments')
+    $component = Livewire::test('pages::customer.installments')
         ->call('openPaymentModal', 7)
-        ->set('pin', '000000')
+        ->call('requestPaymentOtp')
+        ->assertHasNoErrors()
+        ->set('otpCode', '000000')
         ->call('submitPayment')
-        ->assertHasErrors(['pin'])
+        ->assertHasErrors(['otpCode'])
         ->assertSet('showPaymentModal', true)
-        ->assertSet('paymentError', '');
+        ->assertSet('paymentError', '')
+        ->assertSet('otpCode', '');
 
-    expect($user->refresh()->pin_failed_attempts)->toBe(1);
+    expect(OtpChallenge::query()->first()?->attempts)->toBe(1);
 });
 
 test('customer web payment shows core rejection and rotates the idempotency key', function () {
+    Mail::fake();
+
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -127,12 +144,14 @@ test('customer web payment shows core rejection and rotates the idempotency key'
 
     $originalKey = $component->get('paymentIdempotencyKey');
 
-    $component
-        ->set('pin', '654321')
+    $component->call('requestPaymentOtp')->assertHasNoErrors();
+
+    $component->set('otpCode', captureOtpCode($user->email))
         ->call('submitPayment')
         ->assertHasNoErrors()
         ->assertSet('showPaymentModal', true)
         ->assertSet('paymentError', 'Saldo rekening nasabah tidak mencukupi.')
+        ->assertSet('otpChallengeId', '')
         ->assertSee('Saldo rekening nasabah tidak mencukupi.')
         ->assertDispatched('toast');
 
@@ -140,6 +159,8 @@ test('customer web payment shows core rejection and rotates the idempotency key'
 });
 
 test('customer can request and submit a full payoff from the web portal', function () {
+    Mail::fake();
+
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -168,14 +189,17 @@ test('customer can request and submit a full payoff from the web portal', functi
         ]);
     app()->instance(CoreGateway::class, $gateway);
 
-    Livewire::test('pages::customer.installments')
+    $component = Livewire::test('pages::customer.installments')
         ->call('openPayoffModal')
         ->assertSet('paymentMode', 'payoff')
         ->assertSet('showPaymentModal', true)
         ->assertSet('paymentAmount', '1000000')
         ->assertSee('Total pelunasan')
-        ->assertSee('Rp 1.000.000,00')
-        ->set('pin', '654321')
+        ->assertSee('Rp 1.000.000,00');
+
+    $component->call('requestPaymentOtp')->assertHasNoErrors();
+
+    $component->set('otpCode', captureOtpCode($user->email))
         ->call('submitPayment')
         ->assertHasNoErrors()
         ->assertSet('showPaymentModal', false)
@@ -225,6 +249,8 @@ test('paid installments cannot open the payment modal', function () {
 });
 
 test('customer can select multiple oldest installments and pay them together', function () {
+    Mail::fake();
+
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -252,7 +278,7 @@ test('customer can select multiple oldest installments and pay them together', f
         ]);
     app()->instance(CoreGateway::class, $gateway);
 
-    Livewire::test('pages::customer.installments')
+    $component = Livewire::test('pages::customer.installments')
         ->call('openPaymentModal', 8)
         ->assertSet('installmentCount', 2)
         ->assertSet('selectedInstallmentIds', [7, 8])
@@ -264,8 +290,11 @@ test('customer can select multiple oldest installments and pay them together', f
         ->assertSet('paymentAmount', '100000')
         ->set('installmentCount', 2)
         ->assertSet('selectedInstallmentIds', [7, 8])
-        ->assertSet('paymentAmount', '210000')
-        ->set('pin', '654321')
+        ->assertSet('paymentAmount', '210000');
+
+    $component->call('requestPaymentOtp')->assertHasNoErrors();
+
+    $component->set('otpCode', captureOtpCode($user->email))
         ->call('submitPayment')
         ->assertHasNoErrors()
         ->assertSet('showPaymentModal', false)
@@ -275,7 +304,9 @@ test('customer can select multiple oldest installments and pay them together', f
         ->assertDispatched('toast');
 });
 
-test('customer web payment enforces the minimum payment before verifying pin or calling core', function () {
+test('customer web payment enforces the minimum payment before requesting OTP or calling core', function () {
+    Mail::fake();
+
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -292,17 +323,20 @@ test('customer web payment enforces the minimum payment before verifying pin or 
     Livewire::test('pages::customer.installments')
         ->call('openPaymentModal', 7)
         ->set('paymentAmount', '99999')
-        ->set('pin', '654321')
-        ->call('submitPayment')
+        ->call('requestPaymentOtp')
         ->assertHasErrors(['paymentAmount'])
         ->assertSee('Minimal pembayaran angsuran adalah Rp 100.000, kecuali pelunasan penuh tagihan di bawah Rp 100.000.')
         ->assertSet('showPaymentModal', true)
-        ->assertSet('paymentError', '');
+        ->assertSet('paymentError', '')
+        ->assertSet('otpChallengeId', '');
 
-    expect($user->refresh()->pin_failed_attempts)->toBe(0);
+    expect(OtpChallenge::query()->count())->toBe(0);
+    Mail::assertNothingSent();
 });
 
 test('customer can settle a selected installment below the minimum when it is the full remaining bill', function () {
+    Mail::fake();
+
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -334,10 +368,13 @@ test('customer can settle a selected installment below the minimum when it is th
         ]);
     app()->instance(CoreGateway::class, $gateway);
 
-    Livewire::test('pages::customer.installments')
+    $component = Livewire::test('pages::customer.installments')
         ->call('openPaymentModal', 7)
-        ->assertSet('paymentAmount', '80000')
-        ->set('pin', '654321')
+        ->assertSet('paymentAmount', '80000');
+
+    $component->call('requestPaymentOtp')->assertHasNoErrors();
+
+    $component->set('otpCode', captureOtpCode($user->email))
         ->call('submitPayment')
         ->assertHasNoErrors()
         ->assertSet('showPaymentModal', false)

@@ -39,24 +39,56 @@ class LoanRepository {
     return PayoffQuote.fromJson(data);
   }
 
+  Future<OtpChallenge> requestPaymentOtp({
+    required int loanId,
+    int? installmentId,
+    List<int>? installmentIds,
+    required double amount,
+    String? idempotencyKey,
+  }) async {
+    final data = await _api.postMap(
+      ApiEndpoints.paymentOtp(loanId),
+      data: _paymentData(
+        installmentId: installmentId,
+        installmentIds: installmentIds,
+        amount: amount,
+      ),
+      idempotencyKey: idempotencyKey,
+    );
+    return OtpChallenge.fromJson(data);
+  }
+
+  Future<OtpChallenge> requestPayoffOtp({
+    required int loanId,
+    String? idempotencyKey,
+  }) async {
+    final data = await _api.postMap(
+      ApiEndpoints.payoffOtp(loanId),
+      data: const <String, dynamic>{},
+      idempotencyKey: idempotencyKey,
+    );
+    return OtpChallenge.fromJson(data);
+  }
+
   Future<PaymentResult> payInstallment({
     required int loanId,
     int? installmentId,
     List<int>? installmentIds,
     required double amount,
-    required String pin,
+    required String otpChallengeId,
+    required String otpCode,
     String? idempotencyKey,
   }) async {
-    final selectedIds = installmentIds;
     final data = await _api.postMap(
       ApiEndpoints.payments(loanId),
       data: <String, dynamic>{
-        if (selectedIds != null && selectedIds.isNotEmpty)
-          'installment_ids': selectedIds
-        else
-          'installment_id': ?installmentId,
-        'amount': amount,
-        'pin': pin,
+        ..._paymentData(
+          installmentId: installmentId,
+          installmentIds: installmentIds,
+          amount: amount,
+        ),
+        'otp_challenge_id': otpChallengeId,
+        'otp_code': otpCode,
       },
       idempotencyKey: idempotencyKey,
     );
@@ -65,15 +97,33 @@ class LoanRepository {
 
   Future<PaymentResult> payoffLoan({
     required int loanId,
-    required String pin,
+    required String otpChallengeId,
+    required String otpCode,
     String? idempotencyKey,
   }) async {
     final data = await _api.postMap(
       ApiEndpoints.payoff(loanId),
-      data: <String, dynamic>{'pin': pin},
+      data: <String, dynamic>{
+        'otp_challenge_id': otpChallengeId,
+        'otp_code': otpCode,
+      },
       idempotencyKey: idempotencyKey,
     );
     return PaymentResult.fromJson(data);
+  }
+
+  Map<String, dynamic> _paymentData({
+    int? installmentId,
+    List<int>? installmentIds,
+    required double amount,
+  }) {
+    return <String, dynamic>{
+      if (installmentIds != null && installmentIds.isNotEmpty)
+        'installment_ids': installmentIds
+      else
+        'installment_id': ?installmentId,
+      'amount': amount,
+    };
   }
 
   Future<Loan> apply({

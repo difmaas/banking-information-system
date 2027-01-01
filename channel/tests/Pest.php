@@ -1,6 +1,8 @@
 <?php
 
+use App\Mail\OtpCodeMail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /*
@@ -47,4 +49,21 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+function captureOtpCode(string $email): string
+{
+    $code = null;
+
+    Mail::assertSent(OtpCodeMail::class, function (OtpCodeMail $mail) use ($email, &$code): bool {
+        if ($mail->hasTo($email)) {
+            $code = $mail->code;
+        }
+
+        return true;
+    });
+
+    expect($code)->not->toBeNull();
+
+    return (string) $code;
 }

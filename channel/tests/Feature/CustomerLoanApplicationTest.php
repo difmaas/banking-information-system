@@ -2,12 +2,17 @@
 
 use App\Contracts\CoreGateway;
 use App\Exceptions\CoreGatewayException;
+use App\Models\OtpChallenge;
 use App\Models\User;
+use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
+use Mockery;
 
-test('nasabah can simulate and submit a loan application', function () {
-    $this->withSession(['pin_verified_at' => now()->timestamp]);
-    $this->actingAs(User::factory()->create());
+test('nasabah can simulate and submit a loan application with OTP', function () {
+    Mail::fake();
+
+    $user = User::factory()->create();
+    $this->actingAs($user);
 
     $component = Livewire::test('pages::customer.loan-application')
         ->set('amount', '5000000')
@@ -19,11 +24,25 @@ test('nasabah can simulate and submit a loan application', function () {
 
     $component->call('submit')
         ->assertHasNoErrors()
+        ->assertSet('needsOtp', true)
+        ->assertSet('otpChallengeId', fn (string $id): bool => $id !== '')
+        ->assertNoRedirect();
+
+    $challengeId = $component->get('otpChallengeId');
+
+    $component->set('otpCode', captureOtpCode($user->email))
+        ->call('confirmAndSubmit')
+        ->assertHasNoErrors()
         ->assertRedirect(route('customer.loans'));
+
+    expect(OtpChallenge::query()->find($challengeId)?->isConsumed())->toBeTrue();
 });
 
 test('loan submission is blocked when required documents are missing', function () {
-    $this->actingAs(User::factory()->create());
+    Mail::fake();
+
+    $user = User::factory()->create();
+    $this->actingAs($user);
 
     $component = Livewire::test('pages::customer.loan-application')
         ->set('amount', '5000000')
@@ -35,23 +54,73 @@ test('loan submission is blocked when required documents are missing', function 
 
     expect($component->instance()->missingDocuments())->toBe(['kk', 'slip_gaji']);
 
-    $component->call('submit')->assertHasNoErrors();
+    $component->call('submit')
+        ->assertHasNoErrors()
+        ->assertSet('needsOtp', false)
+        ->assertNoRedirect();
+
+    Mail::assertNothingSent();
 });
 
-test('loan submission requires pin confirmation', function () {
-    $this->actingAs(User::factory()->create());
+test('loan submission requires OTP confirmation and rejects an invalid code', function () {
+    Mail::fake();
+
+    $user = User::factory()->create();
+    $this->actingAs($user);
 
     $component = Livewire::test('pages::customer.loan-application')
         ->set('amount', '5000000')
         ->set('tenor_months', '6')
         ->set('purpose', 'Modal usaha')
         ->call('submit')
-        ->assertSet('needsPin', true);
+        ->assertHasNoErrors()
+        ->assertSet('needsOtp', true)
+        ->assertNoRedirect();
 
-    $component->set('pin', '654321')
+    $challenge = OtpChallenge::query()->firstOrFail();
+    expect($challenge->purpose)->toBe('transaction')
+        ->and($challenge->payload_hash)->not->toBeNull();
+
+    $component->set('otpCode', '000000')
+        ->call('confirmAndSubmit')
+        ->assertHasErrors(['otpCode'])
+        ->assertSet('needsOtp', true)
+        ->assertNoRedirect();
+
+    expect($challenge->fresh()->attempts)->toBe(1)
+        ->and($challenge->fresh()->consumed_at)->toBeNull();
+
+    $component->set('otpCode', captureOtpCode($user->email))
         ->call('confirmAndSubmit')
         ->assertHasNoErrors()
         ->assertRedirect(route('customer.loans'));
+});
+
+test('changing application data after requesting OTP requires a new OTP', function () {
+    Mail::fake();
+
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    $component = Livewire::test('pages::customer.loan-application')
+        ->set('amount', '5000000')
+        ->set('tenor_months', '6')
+        ->set('purpose', 'Modal usaha')
+        ->call('submit')
+        ->assertSet('needsOtp', true);
+    $challengeId = $component->get('otpChallengeId');
+
+    $component->set('amount', '6000000')
+        ->assertSet('needsOtp', false)
+        ->assertSet('otpChallengeId', '')
+        ->assertSet('otpCode', '')
+        ->call('submit')
+        ->assertHasNoErrors()
+        ->assertSet('needsOtp', true)
+        ->assertSet('otpChallengeId', fn (string $id): bool => $id !== '' && $id !== $challengeId);
+
+    expect(OtpChallenge::query()->find($challengeId)?->consumed_at)->not->toBeNull();
+    Mail::assertSentCount(2);
 });
 
 test('loan application wizard advances through the three steps', function () {
@@ -85,8 +154,11 @@ test('loan application wizard stays on step two when documents are incomplete', 
         ->assertSee('Kurang: Kartu Keluarga, Slip Gaji');
 });
 
-test('loan application review requires consent before submission', function () {
-    $this->actingAs(User::factory()->create());
+test('loan application review requires consent before requesting OTP', function () {
+    Mail::fake();
+
+    $user = User::factory()->create();
+    $this->actingAs($user);
 
     Livewire::test('pages::customer.loan-application')
         ->set('step', 3)
@@ -95,23 +167,33 @@ test('loan application review requires consent before submission', function () {
         ->set('purpose', 'Modal usaha')
         ->call('submit')
         ->assertHasErrors('consent')
-        ->assertSet('needsPin', false)
+        ->assertSet('needsOtp', false)
         ->set('consent', true)
         ->call('submit')
         ->assertHasNoErrors()
-        ->assertSet('needsPin', true);
+        ->assertSet('needsOtp', true);
+
+    Mail::assertSentCount(1);
 });
 
-test('loan application review submits after consent and pin verification', function () {
-    $this->withSession(['pin_verified_at' => now()->timestamp])->actingAs(User::factory()->create());
+test('loan application review submits after consent and OTP verification', function () {
+    Mail::fake();
 
-    Livewire::test('pages::customer.loan-application')
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    $component = Livewire::test('pages::customer.loan-application')
         ->set('step', 3)
         ->set('amount', '5000000')
         ->set('tenor_months', '6')
         ->set('purpose', 'Modal usaha')
         ->set('consent', true)
         ->call('submit')
+        ->assertHasNoErrors()
+        ->assertSet('needsOtp', true);
+
+    $component->set('otpCode', captureOtpCode($user->email))
+        ->call('confirmAndSubmit')
         ->assertHasNoErrors()
         ->assertRedirect(route('customer.loans'));
 });
@@ -127,8 +209,10 @@ test('loan application recalculates the simulation when amount or tenor changes'
 });
 
 test('loan submission shows a clear error when core rejects incomplete kyc', function () {
-    $this->withSession(['pin_verified_at' => now()->timestamp]);
-    $this->actingAs(User::factory()->create());
+    Mail::fake();
+
+    $user = User::factory()->create();
+    $this->actingAs($user);
 
     $gateway = Mockery::mock(CoreGateway::class);
     $gateway->shouldReceive('getLoanProducts')->once()->andReturn([
@@ -169,11 +253,19 @@ test('loan submission shows a clear error when core rejects incomplete kyc', fun
         ->set('purpose', 'Modal usaha')
         ->set('consent', true)
         ->call('submit')
+        ->assertSet('needsOtp', true);
+
+    $challengeId = $component->get('otpChallengeId');
+
+    $component->set('otpCode', captureOtpCode($user->email))
+        ->call('confirmAndSubmit')
         ->assertNoRedirect()
         ->assertSee('Pengajuan belum dapat dikirim')
         ->assertSee('Verifikasi KYC belum lengkap.');
 
     expect($component->get('submitError'))
         ->toContain('Verifikasi KYC belum lengkap.')
-        ->toContain('Hubungi petugas bank');
+        ->toContain('Hubungi petugas bank')
+        ->and($component->get('needsOtp'))->toBeFalse()
+        ->and(OtpChallenge::query()->find($challengeId)?->isConsumed())->toBeTrue();
 });

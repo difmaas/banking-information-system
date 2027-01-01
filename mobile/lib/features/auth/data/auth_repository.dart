@@ -9,7 +9,7 @@ class AuthRepository {
   final ApiClient _api;
   final TokenStore _tokenStore;
 
-  Future<AppUser> login({
+  Future<OtpChallenge> login({
     required String identifier,
     required String password,
   }) async {
@@ -17,7 +17,50 @@ class AuthRepository {
       ApiEndpoints.login,
       data: <String, dynamic>{'email': identifier, 'password': password},
     );
+    return OtpChallenge.fromJson(data);
+  }
+
+  Future<AppUser> verifyLoginOtp({
+    required String challengeId,
+    required String otpCode,
+  }) async {
+    final data = await _api.postMap(
+      ApiEndpoints.verifyLoginOtp,
+      data: <String, dynamic>{'challenge_id': challengeId, 'otp_code': otpCode},
+    );
     return _storeAndParse(data);
+  }
+
+  Future<OtpChallenge> resendLoginOtp(String challengeId) async {
+    final data = await _api.postMap(
+      ApiEndpoints.resendLoginOtp,
+      data: <String, dynamic>{'challenge_id': challengeId},
+    );
+    return OtpChallenge.fromJson(data);
+  }
+
+  Future<void> forgotPassword(String email) async {
+    await _api.postMap(
+      ApiEndpoints.forgotPassword,
+      data: <String, dynamic>{'email': email},
+    );
+  }
+
+  Future<void> resetPassword({
+    required String email,
+    required String otpCode,
+    required String password,
+    required String passwordConfirmation,
+  }) async {
+    await _api.postMap(
+      ApiEndpoints.resetPassword,
+      data: <String, dynamic>{
+        'email': email,
+        'otp_code': otpCode,
+        'password': password,
+        'password_confirmation': passwordConfirmation,
+      },
+    );
   }
 
   Future<AppUser> register({

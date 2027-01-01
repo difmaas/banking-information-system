@@ -2,7 +2,7 @@
     <div class="flex flex-col gap-6">
         <x-auth-header
             :title="__('Lupa kata sandi')"
-            :description="__('Masukkan email Anda untuk menerima tautan pengaturan ulang kata sandi.')"
+            :description="__('Masukkan email Anda untuk menerima kode OTP pengaturan ulang kata sandi.')"
         />
 
         <x-auth-session-status :status="session('status')" />
@@ -32,7 +32,7 @@
             </x-ui.field>
 
             <x-ui.button type="submit" class="w-full" data-test="email-password-reset-link-button">
-                {{ __('Kirim tautan pengaturan ulang') }}
+                {{ __('Kirim kode OTP') }}
             </x-ui.button>
         </form>
 

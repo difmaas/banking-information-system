@@ -4,9 +4,6 @@ import 'package:bis_mobile/features/account/data/account_providers.dart';
 import 'package:bis_mobile/features/loans/data/loan_providers.dart';
 import 'package:bis_mobile/features/loans/data/loan_repository.dart';
 import 'package:bis_mobile/features/loans/presentation/loan_payment_sheet.dart';
-import 'package:bis_mobile/features/profile/data/pin_providers.dart';
-import 'package:bis_mobile/features/profile/data/pin_repository.dart';
-import 'package:bis_mobile/features/profile/presentation/pin_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,6 +73,28 @@ Future<void> _tapWhenVisible(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
 }
 
+const String _otpChallengeId = '11111111-1111-1111-1111-111111111111';
+const String _otpChallengeJson =
+    '{"message":"Kode OTP telah dikirim ke email Anda.","data":{"challenge_id":"$_otpChallengeId","masked_email":"na***@example.com","expires_at":"2030-01-01T00:05:00Z","resend_after_seconds":0}}';
+
+Future<void> _requestPaymentOtp(WidgetTester tester) async {
+  await _tapWhenVisible(tester, find.byKey(const Key('payment-submit-button')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _completePaymentOtp(
+  WidgetTester tester, {
+  String otp = '123456',
+}) async {
+  await _requestPaymentOtp(tester);
+  final field = find.byKey(const Key('payment-otp-field'));
+  await tester.ensureVisible(field);
+  await tester.pumpAndSettle();
+  await tester.enterText(field, otp);
+  await _tapWhenVisible(tester, find.byKey(const Key('payment-submit-button')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('id_ID');
@@ -118,7 +137,7 @@ void main() {
     },
   );
 
-  test('payment result, payoff quote, and pin status parse defensively', () {
+  test('payment result and payoff quote parse defensively', () {
     final result = PaymentResult.fromJson(<String, dynamic>{
       'id': 91,
       'installment_number': 7,
@@ -145,210 +164,105 @@ void main() {
       'total': 1015000,
     });
     expect(quote.total, 1015000);
-
-    final pin = PinStatus.fromJson(<String, dynamic>{
-      'has_pin': 1,
-      'is_locked': false,
-      'remaining_lock_seconds': 0,
-    });
-    expect(pin.hasPin, isTrue);
-    expect(pin.isLocked, isFalse);
   });
 
-  test(
-    'loan repository posts payments and payoff with pin and idempotency keys',
-    () async {
-      final adapter = fakeAdapter((options) {
-        if (options.path.endsWith('/payoff-quote')) {
-          return jsonResponse(
-            '{"message":"OK","data":{"loan_id":42,"principal":1000000,"accrued_interest":15000,"penalty":0,"total":1015000}}',
-          );
-        }
-        if (options.path.endsWith('/payments')) {
-          return jsonResponse(
-            '{"message":"Pembayaran berhasil.","data":{"id":91,"installment_number":7,"installment_numbers":[1,2],"amount":100000,"principal_amount":90000,"interest_amount":10000,"penalty_amount":0,"advance_amount":5000,"paid_at":"2026-12-20T10:00:00Z","reference":"CHN-PAY","status":"Aktif"}}',
-            statusCode: 201,
-          );
-        }
-        if (options.path.endsWith('/payoff')) {
-          return jsonResponse(
-            '{"message":"Pelunasan berhasil.","data":{"id":92,"amount":1015000,"principal_amount":1000000,"interest_amount":15000,"penalty_amount":0,"advance_amount":0,"paid_at":"2026-12-20T10:00:00Z","reference":"CHN-PAYOFF","status":"Lunas"}}',
-          );
-        }
-        return jsonResponse('{"message":"Not found"}', statusCode: 404);
-      });
-      final repository = LoanRepository(await testApi(adapter));
-
-      final quote = await repository.getPayoffQuote(42);
-      expect(quote.total, 1015000);
-
-      final payment = await repository.payInstallment(
-        loanId: 42,
-        installmentIds: <int>[7, 8],
-        amount: 100000,
-        pin: '654321',
-        idempotencyKey: 'payment-key',
-      );
-      expect(payment.reference, 'CHN-PAY');
-      expect(payment.installmentNumbers, <int>[1, 2]);
-
-      final payoff = await repository.payoffLoan(
-        loanId: 42,
-        pin: '654321',
-        idempotencyKey: 'payoff-key',
-      );
-      expect(payoff.reference, 'CHN-PAYOFF');
-
-      final paymentRequest = adapter.requests.firstWhere(
-        (request) => request.path.endsWith('/payments'),
-      );
-      expect(paymentRequest.method, 'POST');
-      expect(paymentRequest.headers['Idempotency-Key'], 'payment-key');
-      expect(paymentRequest.data['installment_ids'], <int>[7, 8]);
-      expect(paymentRequest.data.containsKey('installment_id'), isFalse);
-      expect(paymentRequest.data['amount'], 100000);
-      expect(paymentRequest.data['pin'], '654321');
-
-      final payoffRequest = adapter.requests.firstWhere(
-        (request) => request.path.endsWith('/payoff'),
-      );
-      expect(payoffRequest.method, 'POST');
-      expect(payoffRequest.headers['Idempotency-Key'], 'payoff-key');
-      expect(payoffRequest.data['pin'], '654321');
-    },
-  );
-
-  test('pin repository gets status and submits pin setup', () async {
+  test('loan repository requests OTP then submits payments and payoff', () async {
     final adapter = fakeAdapter((options) {
-      if (options.method == 'GET' && options.path.endsWith('/auth/pin')) {
+      if (options.path.endsWith('/payoff-quote')) {
         return jsonResponse(
-          '{"message":"OK","data":{"has_pin":true,"is_locked":false,"remaining_lock_seconds":0}}',
+          '{"message":"OK","data":{"loan_id":42,"principal":1000000,"accrued_interest":15000,"penalty":0,"total":1015000}}',
         );
       }
-      if (options.method == 'POST' && options.path.endsWith('/auth/pin')) {
+      if (options.path.endsWith('/payments/otp')) {
+        return jsonResponse(_otpChallengeJson);
+      }
+      if (options.path.endsWith('/payoff/otp')) {
+        return jsonResponse(_otpChallengeJson);
+      }
+      if (options.path.endsWith('/payments')) {
         return jsonResponse(
-          '{"message":"PIN berhasil dibuat.","data":{"has_pin":true,"is_locked":false,"remaining_lock_seconds":0}}',
+          '{"message":"Pembayaran berhasil.","data":{"id":91,"installment_number":7,"installment_numbers":[1,2],"amount":100000,"principal_amount":90000,"interest_amount":10000,"penalty_amount":0,"advance_amount":5000,"paid_at":"2026-12-20T10:00:00Z","reference":"CHN-PAY","status":"Aktif"}}',
           statusCode: 201,
+        );
+      }
+      if (options.path.endsWith('/payoff')) {
+        return jsonResponse(
+          '{"message":"Pelunasan berhasil.","data":{"id":92,"amount":1015000,"principal_amount":1000000,"interest_amount":15000,"penalty_amount":0,"advance_amount":0,"paid_at":"2026-12-20T10:00:00Z","reference":"CHN-PAYOFF","status":"Lunas"}}',
         );
       }
       return jsonResponse('{"message":"Not found"}', statusCode: 404);
     });
-    final repository = PinRepository(await testApi(adapter));
+    final repository = LoanRepository(await testApi(adapter));
 
-    final status = await repository.getStatus();
-    expect(status.hasPin, isTrue);
+    final quote = await repository.getPayoffQuote(42);
+    expect(quote.total, 1015000);
 
-    final updated = await repository.setPin(
-      currentPassword: 'password',
-      pin: '246810',
-      pinConfirmation: '246810',
-      idempotencyKey: 'pin-key',
+    final paymentChallenge = await repository.requestPaymentOtp(
+      loanId: 42,
+      installmentIds: <int>[7, 8],
+      amount: 100000,
+      idempotencyKey: 'payment-otp-key',
     );
-    expect(updated.hasPin, isTrue);
+    expect(paymentChallenge.challengeId, _otpChallengeId);
+    expect(paymentChallenge.maskedEmail, 'na***@example.com');
 
-    final request = adapter.requests.last;
-    expect(request.method, 'POST');
-    expect(request.path, '/auth/pin');
-    expect(request.headers['Idempotency-Key'], 'pin-key');
-    expect(request.data['current_password'], 'password');
-    expect(request.data['pin'], '246810');
-    expect(request.data['pin_confirmation'], '246810');
-  });
-
-  testWidgets('pin page creates a pin and shows validation', (tester) async {
-    await _useTallSurface(tester);
-    final adapter = fakeAdapter((options) {
-      if (options.method == 'POST') {
-        return jsonResponse(
-          '{"message":"PIN berhasil dibuat.","data":{"has_pin":true,"is_locked":false,"remaining_lock_seconds":0}}',
-          statusCode: 201,
-        );
-      }
-      return jsonResponse(
-        '{"message":"OK","data":{"has_pin":false,"is_locked":false,"remaining_lock_seconds":0}}',
-      );
-    });
-    final api = await testApi(adapter);
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: <Override>[
-          pinRepositoryProvider.overrideWithValue(PinRepository(api)),
-          pinStatusProvider.overrideWith(
-            (ref) async => const PinStatus(hasPin: false, isLocked: false),
-          ),
-        ],
-        child: MaterialApp(theme: AppTheme.light, home: const PinPage()),
-      ),
+    final payment = await repository.payInstallment(
+      loanId: 42,
+      installmentIds: <int>[7, 8],
+      amount: 100000,
+      otpChallengeId: paymentChallenge.challengeId,
+      otpCode: '123456',
+      idempotencyKey: 'payment-key',
     );
-    await tester.pumpAndSettle();
+    expect(payment.reference, 'CHN-PAY');
+    expect(payment.installmentNumbers, <int>[1, 2]);
 
-    expect(find.text('PIN belum dibuat'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Buat PIN'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('pin-submit')));
-    await tester.pump();
-    expect(find.text('Kata sandi saat ini wajib diisi.'), findsOneWidget);
-
-    await tester.enterText(
-      find.byKey(const Key('pin-current-password')),
-      'password',
+    final payoffChallenge = await repository.requestPayoffOtp(
+      loanId: 42,
+      idempotencyKey: 'payoff-otp-key',
     );
-    await tester.enterText(find.byKey(const Key('pin-new')), '246810');
-    await tester.enterText(find.byKey(const Key('pin-confirm')), '246810');
-    await tester.tap(find.byKey(const Key('pin-submit')));
-    await tester.pumpAndSettle();
+    expect(payoffChallenge.challengeId, _otpChallengeId);
 
-    final post = adapter.requests.firstWhere(
-      (request) => request.method == 'POST' && request.path == '/auth/pin',
+    final payoff = await repository.payoffLoan(
+      loanId: 42,
+      otpChallengeId: payoffChallenge.challengeId,
+      otpCode: '654321',
+      idempotencyKey: 'payoff-key',
     );
-    expect(post.data['pin'], '246810');
-    expect(post.headers['Idempotency-Key'], isA<String>());
-    expect(find.text('PIN transaksi berhasil disimpan.'), findsWidgets);
-  });
+    expect(payoff.reference, 'CHN-PAYOFF');
 
-  testWidgets('pin page displays server validation errors', (tester) async {
-    await _useTallSurface(tester);
-    final adapter = fakeAdapter((options) {
-      if (options.method == 'POST') {
-        return jsonResponse(
-          '{"message":"The given data was invalid.","errors":{"current_password":["Kata sandi saat ini tidak sesuai."],"pin":["PIN terlalu sederhana. Gunakan kombinasi lain."]}}',
-          statusCode: 422,
-        );
-      }
-      return jsonResponse(
-        '{"message":"OK","data":{"has_pin":true,"is_locked":false,"remaining_lock_seconds":0}}',
-      );
-    });
-    final api = await testApi(adapter);
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: <Override>[
-          pinRepositoryProvider.overrideWithValue(PinRepository(api)),
-          pinStatusProvider.overrideWith(
-            (ref) async => const PinStatus(hasPin: true, isLocked: false),
-          ),
-        ],
-        child: MaterialApp(theme: AppTheme.light, home: const PinPage()),
-      ),
+    final paymentOtpRequest = adapter.requests.firstWhere(
+      (request) => request.path.endsWith('/payments/otp'),
     );
-    await tester.pumpAndSettle();
+    expect(paymentOtpRequest.method, 'POST');
+    expect(paymentOtpRequest.headers['Idempotency-Key'], 'payment-otp-key');
+    expect(paymentOtpRequest.data['installment_ids'], <int>[7, 8]);
+    expect(paymentOtpRequest.data['amount'], 100000);
 
-    await tester.enterText(
-      find.byKey(const Key('pin-current-password')),
-      'wrong',
+    final paymentRequest = adapter.requests.firstWhere(
+      (request) => request.path.endsWith('/payments'),
     );
-    await tester.enterText(find.byKey(const Key('pin-new')), '123456');
-    await tester.enterText(find.byKey(const Key('pin-confirm')), '123456');
-    await tester.tap(find.byKey(const Key('pin-submit')));
-    await tester.pumpAndSettle();
+    expect(paymentRequest.method, 'POST');
+    expect(paymentRequest.headers['Idempotency-Key'], 'payment-key');
+    expect(paymentRequest.data['installment_ids'], <int>[7, 8]);
+    expect(paymentRequest.data.containsKey('installment_id'), isFalse);
+    expect(paymentRequest.data['amount'], 100000);
+    expect(paymentRequest.data['otp_challenge_id'], _otpChallengeId);
+    expect(paymentRequest.data['otp_code'], '123456');
 
-    expect(find.text('Kata sandi saat ini tidak sesuai.'), findsOneWidget);
-    expect(
-      find.text('PIN terlalu sederhana. Gunakan kombinasi lain.'),
-      findsOneWidget,
+    final payoffOtpRequest = adapter.requests.firstWhere(
+      (request) => request.path.endsWith('/payoff/otp'),
     );
+    expect(payoffOtpRequest.method, 'POST');
+    expect(payoffOtpRequest.headers['Idempotency-Key'], 'payoff-otp-key');
+
+    final payoffRequest = adapter.requests.firstWhere(
+      (request) => request.path.endsWith('/payoff'),
+    );
+    expect(payoffRequest.method, 'POST');
+    expect(payoffRequest.headers['Idempotency-Key'], 'payoff-key');
+    expect(payoffRequest.data['otp_challenge_id'], _otpChallengeId);
+    expect(payoffRequest.data['otp_code'], '654321');
   });
 
   testWidgets('customer can pay an installment from the mobile sheet', (
@@ -356,6 +270,10 @@ void main() {
   ) async {
     await _useTallSurface(tester);
     final adapter = fakeAdapter((options) {
+      if (options.method == 'POST' &&
+          options.path == '/loans/42/payments/otp') {
+        return jsonResponse(_otpChallengeJson);
+      }
       if (options.method == 'POST' && options.path == '/loans/42/payments') {
         return jsonResponse(
           '{"message":"Pembayaran berhasil.","data":{"id":91,"installment_number":7,"installment_numbers":[1],"amount":100000,"principal_amount":90000,"interest_amount":10000,"penalty_amount":0,"advance_amount":5000,"paid_at":"2026-12-20T10:00:00Z","reference":"CHN-TEST-123","status":"Aktif"}}',
@@ -386,9 +304,6 @@ void main() {
               'account_holder_name': 'Nasabah Demo',
               'balance': 250000,
             }),
-          ),
-          pinStatusProvider.overrideWith(
-            (ref) async => const PinStatus(hasPin: true, isLocked: false),
           ),
         ],
         child: MaterialApp(
@@ -426,15 +341,15 @@ void main() {
     await tester.tap(find.byKey(const Key('payment-fill-full-button')));
     await tester.pump();
 
-    await tester.enterText(
-      find.byKey(const Key('payment-pin-field')),
-      '654321',
+    await _completePaymentOtp(tester, otp: '654321');
+
+    final otpRequest = adapter.requests.firstWhere(
+      (request) => request.path == '/loans/42/payments/otp',
     );
-    await _tapWhenVisible(
-      tester,
-      find.byKey(const Key('payment-submit-button')),
-    );
-    await tester.pumpAndSettle();
+    expect(otpRequest.method, 'POST');
+    expect(otpRequest.data['amount'], 100000);
+    expect(otpRequest.data['installment_ids'], <int>[7]);
+    expect(otpRequest.headers['Idempotency-Key'], isA<String>());
 
     final post = adapter.requests.firstWhere(
       (request) => request.path == '/loans/42/payments',
@@ -443,8 +358,13 @@ void main() {
     expect(post.data['amount'], 100000);
     expect(post.data['installment_ids'], <int>[7]);
     expect(post.data.containsKey('installment_id'), isFalse);
-    expect(post.data['pin'], '654321');
+    expect(post.data['otp_challenge_id'], _otpChallengeId);
+    expect(post.data['otp_code'], '654321');
     expect(post.headers['Idempotency-Key'], isA<String>());
+    expect(
+      post.headers['Idempotency-Key'],
+      isNot(otpRequest.headers['Idempotency-Key']),
+    );
 
     expect(find.text('Pembayaran berhasil'), findsOneWidget);
     expect(find.text('CHN-TEST-123'), findsOneWidget);
@@ -454,13 +374,17 @@ void main() {
     expect(find.text('Rp 5.000'), findsOneWidget);
   });
 
-  testWidgets('payment sheet directs customers without a pin to pin setup', (
+  testWidgets('payment sheet requests an OTP before confirming payment', (
     tester,
   ) async {
     await _useTallSurface(tester);
-    final adapter = fakeAdapter(
-      (_) => jsonResponse('{"message":"Not found"}', statusCode: 404),
-    );
+    final adapter = fakeAdapter((options) {
+      if (options.method == 'POST' &&
+          options.path == '/loans/42/payments/otp') {
+        return jsonResponse(_otpChallengeJson);
+      }
+      return jsonResponse('{"message":"Not found"}', statusCode: 404);
+    });
     final api = await testApi(adapter);
     final installment = Installment.fromJson(<String, dynamic>{
       'id': 7,
@@ -482,9 +406,6 @@ void main() {
               'balance': 250000,
             }),
           ),
-          pinStatusProvider.overrideWith(
-            (ref) async => const PinStatus(hasPin: false, isLocked: false),
-          ),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -497,9 +418,18 @@ void main() {
     await tester.tap(find.byKey(const Key('open-payment-sheet')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('payment-setup-pin-button')), findsOneWidget);
-    expect(find.byKey(const Key('payment-submit-button')), findsNothing);
-    expect(find.textContaining('PIN transaksi belum dibuat'), findsOneWidget);
+    expect(find.text('Kirim Kode OTP'), findsOneWidget);
+    expect(find.byKey(const Key('payment-otp-field')), findsNothing);
+
+    await _requestPaymentOtp(tester);
+
+    expect(find.byKey(const Key('payment-otp-field')), findsOneWidget);
+    expect(find.textContaining('na***@example.com'), findsOneWidget);
+    expect(find.text('Konfirmasi & Bayar'), findsOneWidget);
+    expect(
+      adapter.requests.where((request) => request.path == '/loans/42/payments'),
+      isEmpty,
+    );
   });
 
   testWidgets('payment sheet shows api errors and rotates failed attempt key', (
@@ -507,9 +437,12 @@ void main() {
   ) async {
     await _useTallSurface(tester);
     final adapter = fakeAdapter((options) {
+      if (options.path == '/loans/42/payments/otp') {
+        return jsonResponse(_otpChallengeJson);
+      }
       if (options.path == '/loans/42/payments') {
         return jsonResponse(
-          '{"message":"PIN tidak valid.","errors":{"pin":["PIN tidak valid."]}}',
+          '{"message":"Kode OTP tidak valid atau sudah kedaluwarsa.","errors":{"otp_code":["Kode OTP tidak valid atau sudah kedaluwarsa."]}}',
           statusCode: 422,
         );
       }
@@ -536,9 +469,6 @@ void main() {
               'balance': 250000,
             }),
           ),
-          pinStatusProvider.overrideWith(
-            (ref) async => const PinStatus(hasPin: true, isLocked: false),
-          ),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -551,8 +481,9 @@ void main() {
     await tester.tap(find.byKey(const Key('open-payment-sheet')));
     await tester.pumpAndSettle();
 
+    await _requestPaymentOtp(tester);
     await tester.enterText(
-      find.byKey(const Key('payment-pin-field')),
+      find.byKey(const Key('payment-otp-field')),
       '000000',
     );
     await _tapWhenVisible(
@@ -561,14 +492,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('PIN tidak valid.'), findsOneWidget);
+    expect(
+      find.text('Kode OTP tidak valid atau sudah kedaluwarsa.'),
+      findsWidgets,
+    );
     expect(find.text('Bayar Angsuran'), findsOneWidget);
     final firstKey = adapter.requests
         .firstWhere((request) => request.path == '/loans/42/payments')
         .headers['Idempotency-Key'];
 
     await tester.enterText(
-      find.byKey(const Key('payment-pin-field')),
+      find.byKey(const Key('payment-otp-field')),
       '111111',
     );
     await _tapWhenVisible(
@@ -584,6 +518,109 @@ void main() {
     expect(payments.last.headers['Idempotency-Key'], isNot(firstKey));
   });
 
+  testWidgets('payment sheet requests a new OTP after a core rejection', (
+    tester,
+  ) async {
+    await _useTallSurface(tester);
+    var paymentCalls = 0;
+    final adapter = fakeAdapter((options) {
+      if (options.method == 'POST' &&
+          options.path == '/loans/42/payments/otp') {
+        return jsonResponse(_otpChallengeJson);
+      }
+      if (options.method == 'POST' && options.path == '/loans/42/payments') {
+        paymentCalls++;
+        if (paymentCalls == 1) {
+          return jsonResponse(
+            '{"message":"Saldo rekening nasabah tidak mencukupi."}',
+            statusCode: 422,
+          );
+        }
+        return jsonResponse(
+          '{"message":"Pembayaran berhasil.","data":{"id":91,"installment_numbers":[1],"amount":100000,"paid_at":"2026-12-20T10:00:00Z","reference":"CHN-RETRY-123","status":"Aktif"}}',
+          statusCode: 201,
+        );
+      }
+      return jsonResponse('{"message":"Not found"}', statusCode: 404);
+    });
+    final api = await testApi(adapter);
+    final installment = Installment.fromJson(<String, dynamic>{
+      'id': 7,
+      'number': 1,
+      'due_date': '2026-12-01',
+      'amount': 110000,
+      'remaining_amount': 100000,
+      'total_outstanding': 100000,
+      'status': 'Belum Lunas',
+    }, loanId: 42);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          loanRepositoryProvider.overrideWithValue(LoanRepository(api)),
+          accountProvider.overrideWith(
+            (ref) async => CustomerAccount.fromJson(<String, dynamic>{
+              'bank_name': 'Bank Mitra',
+              'account_number': '880800000001',
+              'account_holder_name': 'Nasabah Demo',
+              'balance': 250000,
+            }),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: _PaymentSheetHost(installment: installment),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open-payment-sheet')));
+    await tester.pumpAndSettle();
+
+    await _completePaymentOtp(tester, otp: '123456');
+
+    expect(
+      find.text('Saldo rekening nasabah tidak mencukupi.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('payment-otp-field')), findsNothing);
+    expect(find.text('Kirim Kode OTP'), findsOneWidget);
+
+    final firstPayment = adapter.requests.firstWhere(
+      (request) => request.path == '/loans/42/payments',
+    );
+
+    await _requestPaymentOtp(tester);
+    expect(find.byKey(const Key('payment-otp-field')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('payment-otp-field')),
+      '654321',
+    );
+    await _tapWhenVisible(
+      tester,
+      find.byKey(const Key('payment-submit-button')),
+    );
+    await tester.pumpAndSettle();
+
+    final payments = adapter.requests
+        .where((request) => request.path == '/loans/42/payments')
+        .toList();
+    expect(payments, hasLength(2));
+    expect(
+      payments.last.headers['Idempotency-Key'],
+      isNot(firstPayment.headers['Idempotency-Key']),
+    );
+    expect(
+      adapter.requests.where(
+        (request) => request.path == '/loans/42/payments/otp',
+      ),
+      hasLength(2),
+    );
+    expect(find.text('CHN-RETRY-123'), findsOneWidget);
+  });
+
   testWidgets('customer can request and submit a full payoff from mobile', (
     tester,
   ) async {
@@ -593,6 +630,9 @@ void main() {
         return jsonResponse(
           '{"message":"OK","data":{"loan_id":42,"as_of":"2026-12-30","principal":950000,"accrued_interest":50000,"penalty":0,"total":1000000,"advance_balance":0}}',
         );
+      }
+      if (options.method == 'POST' && options.path == '/loans/42/payoff/otp') {
+        return jsonResponse(_otpChallengeJson);
       }
       if (options.method == 'POST' && options.path == '/loans/42/payoff') {
         return jsonResponse(
@@ -615,9 +655,6 @@ void main() {
               'balance': 2000000,
             }),
           ),
-          pinStatusProvider.overrideWith(
-            (ref) async => const PinStatus(hasPin: true, isLocked: false),
-          ),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -634,21 +671,20 @@ void main() {
     expect(find.text('Total pelunasan'), findsOneWidget);
     expect(find.text('Rp 1.000.000'), findsOneWidget);
 
-    await tester.enterText(
-      find.byKey(const Key('payment-pin-field')),
-      '654321',
+    await _completePaymentOtp(tester, otp: '654321');
+
+    final otpRequest = adapter.requests.firstWhere(
+      (request) => request.path == '/loans/42/payoff/otp',
     );
-    await _tapWhenVisible(
-      tester,
-      find.byKey(const Key('payment-submit-button')),
-    );
-    await tester.pumpAndSettle();
+    expect(otpRequest.method, 'POST');
+    expect(otpRequest.headers['Idempotency-Key'], isA<String>());
 
     final post = adapter.requests.firstWhere(
       (request) => request.path == '/loans/42/payoff',
     );
     expect(post.method, 'POST');
-    expect(post.data['pin'], '654321');
+    expect(post.data['otp_challenge_id'], _otpChallengeId);
+    expect(post.data['otp_code'], '654321');
     expect(post.headers['Idempotency-Key'], isA<String>());
 
     expect(find.text('Pelunasan berhasil'), findsOneWidget);
@@ -660,6 +696,10 @@ void main() {
     (tester) async {
       await _useTallSurface(tester);
       final adapter = fakeAdapter((options) {
+        if (options.method == 'POST' &&
+            options.path == '/loans/42/payments/otp') {
+          return jsonResponse(_otpChallengeJson);
+        }
         if (options.method == 'POST' && options.path == '/loans/42/payments') {
           return jsonResponse(
             '{"message":"Pembayaran berhasil.","data":{"id":91,"installment_numbers":[1,2],"amount":210000,"principal_amount":190000,"interest_amount":20000,"penalty_amount":1500,"advance_amount":0,"paid_at":"2026-12-20T10:00:00Z","reference":"CHN-MULTI-123","status":"Aktif"}}',
@@ -710,9 +750,6 @@ void main() {
                 'balance': 500000,
               }),
             ),
-            pinStatusProvider.overrideWith(
-              (ref) async => const PinStatus(hasPin: true, isLocked: false),
-            ),
           ],
           child: MaterialApp(
             theme: AppTheme.light,
@@ -754,15 +791,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(amountText(), '210000');
 
-      await tester.enterText(
-        find.byKey(const Key('payment-pin-field')),
-        '654321',
-      );
-      await _tapWhenVisible(
-        tester,
-        find.byKey(const Key('payment-submit-button')),
-      );
-      await tester.pumpAndSettle();
+      await _completePaymentOtp(tester, otp: '654321');
 
       final post = adapter.requests.firstWhere(
         (request) => request.path == '/loans/42/payments',
@@ -803,9 +832,6 @@ void main() {
               'balance': 500000,
             }),
           ),
-          pinStatusProvider.overrideWith(
-            (ref) async => const PinStatus(hasPin: true, isLocked: false),
-          ),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -822,14 +848,10 @@ void main() {
       find.byKey(const Key('payment-amount-field')),
       '99999',
     );
-    await tester.enterText(
-      find.byKey(const Key('payment-pin-field')),
-      '654321',
-    );
-    await _tapWhenVisible(
-      tester,
+    final submitButton = tester.widget<FilledButton>(
       find.byKey(const Key('payment-submit-button')),
     );
+    submitButton.onPressed?.call();
     await tester.pumpAndSettle();
 
     expect(
@@ -839,7 +861,11 @@ void main() {
       findsWidgets,
     );
     expect(
-      adapter.requests.where((request) => request.path == '/loans/42/payments'),
+      adapter.requests.where(
+        (request) =>
+            request.path == '/loans/42/payments' ||
+            request.path == '/loans/42/payments/otp',
+      ),
       isEmpty,
     );
     expect(find.text('Bayar Angsuran'), findsOneWidget);
@@ -850,6 +876,10 @@ void main() {
   ) async {
     await _useTallSurface(tester);
     final adapter = fakeAdapter((options) {
+      if (options.method == 'POST' &&
+          options.path == '/loans/42/payments/otp') {
+        return jsonResponse(_otpChallengeJson);
+      }
       if (options.method == 'POST' && options.path == '/loans/42/payments') {
         return jsonResponse(
           '{"message":"Pembayaran berhasil.","data":{"id":91,"installment_numbers":[1],"amount":80000,"principal_amount":70000,"interest_amount":10000,"penalty_amount":0,"advance_amount":0,"paid_at":"2026-12-20T10:00:00Z","reference":"CHN-SMALL-123","status":"Aktif"}}',
@@ -880,9 +910,6 @@ void main() {
               'balance': 500000,
             }),
           ),
-          pinStatusProvider.overrideWith(
-            (ref) async => const PinStatus(hasPin: true, isLocked: false),
-          ),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -894,21 +921,14 @@ void main() {
 
     await tester.tap(find.byKey(const Key('open-payment-sheet')));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('payment-pin-field')),
-      '654321',
-    );
-    await _tapWhenVisible(
-      tester,
-      find.byKey(const Key('payment-submit-button')),
-    );
-    await tester.pumpAndSettle();
+    await _completePaymentOtp(tester, otp: '654321');
 
     final post = adapter.requests.firstWhere(
       (request) => request.path == '/loans/42/payments',
     );
     expect(post.data['amount'], 80000);
     expect(post.data['installment_ids'], <int>[7]);
+    expect(post.data['otp_challenge_id'], _otpChallengeId);
     expect(find.text('Pembayaran berhasil'), findsOneWidget);
   });
 }

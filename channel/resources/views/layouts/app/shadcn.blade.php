@@ -21,7 +21,6 @@
             </footer>
         </div>
 
-        <livewire:pin-lock />
 
         <x-ui.sonner />
         <x-ui.sonner-flash />

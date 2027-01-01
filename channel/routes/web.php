@@ -1,15 +1,34 @@
 <?php
 
-use App\Livewire\PinSetup;
+use App\Http\Controllers\Web\LoginOtpController;
+use App\Http\Controllers\Web\PasswordResetOtpController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('home');
 
-Route::middleware(['auth', 'verified'])->group(function () {
-    Route::livewire('pin/setup', PinSetup::class)->name('pin.setup');
+Route::middleware('guest:web')->group(function () {
+    Route::post('login', [LoginOtpController::class, 'store'])
+        ->middleware('throttle:login')
+        ->name('login.store');
+    Route::get('login/otp', [LoginOtpController::class, 'show'])->name('login.otp.show');
+    Route::post('login/otp', [LoginOtpController::class, 'verify'])
+        ->middleware('throttle:10,1')
+        ->name('login.otp.verify');
+    Route::post('login/otp/resend', [LoginOtpController::class, 'resend'])
+        ->middleware('throttle:3,1')
+        ->name('login.otp.resend');
+
+    Route::get('forgot-password', [PasswordResetOtpController::class, 'showRequest'])->name('password.request');
+    Route::post('forgot-password', [PasswordResetOtpController::class, 'sendOtp'])
+        ->middleware('throttle:3,1')
+        ->name('password.email');
+    Route::get('reset-password', [PasswordResetOtpController::class, 'showReset'])->name('password.reset.otp');
+    Route::post('reset-password', [PasswordResetOtpController::class, 'reset'])
+        ->middleware('throttle:5,1')
+        ->name('password.update');
 });
 
-Route::middleware(['auth', 'verified', 'pin.setup'])->group(function () {
+Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('dashboard', 'pages::customer.dashboard')->name('dashboard');
 
     Route::livewire('customer/account', 'pages::customer.account')->name('customer.account');

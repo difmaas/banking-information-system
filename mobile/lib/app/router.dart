@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/account/presentation/account_page.dart';
+import '../core/models/models.dart';
 import '../features/auth/data/auth_providers.dart';
+import '../features/auth/presentation/forgot_password_page.dart';
+import '../features/auth/presentation/login_otp_page.dart';
 import '../features/auth/presentation/login_page.dart';
 import '../features/auth/presentation/register_page.dart';
 import '../features/auth/presentation/splash_page.dart';
@@ -15,7 +18,6 @@ import '../features/loans/presentation/loans_page.dart';
 import '../features/profile/presentation/credit_history_page.dart';
 import '../features/profile/presentation/documents_page.dart';
 import '../features/profile/presentation/edit_profile_page.dart';
-import '../features/profile/presentation/pin_page.dart';
 import '../features/profile/presentation/profile_page.dart';
 import '../shared/widgets/app_shell.dart';
 
@@ -40,7 +42,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         return location == '/splash' ? null : '/splash';
       }
 
-      final isPublic = location == '/login' || location == '/register';
+      final isPublic =
+          location == '/login' ||
+          location == '/login/otp' ||
+          location == '/register' ||
+          location == '/forgot-password';
       if (!auth.isAuthenticated && !isPublic) return '/login';
       if (auth.isAuthenticated && (isPublic || location == '/splash')) {
         return '/dashboard';
@@ -50,6 +56,17 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/splash', builder: (context, state) => const SplashPage()),
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
+      GoRoute(
+        path: '/login/otp',
+        redirect: (context, state) =>
+            state.extra is OtpChallenge ? null : '/login',
+        builder: (context, state) =>
+            LoginOtpPage(challenge: state.extra! as OtpChallenge),
+      ),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordPage(),
+      ),
       GoRoute(
         path: '/register',
         builder: (context, state) => const RegisterPage(),
@@ -117,10 +134,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'account',
                     builder: (context, state) => const AccountPage(),
-                  ),
-                  GoRoute(
-                    path: 'pin',
-                    builder: (context, state) => const PinPage(),
                   ),
                 ],
               ),

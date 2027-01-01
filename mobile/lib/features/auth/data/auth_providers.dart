@@ -65,17 +65,97 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
-  Future<bool> login({
+  Future<OtpChallenge?> login({
     required String identifier,
     required String password,
   }) async {
     state = AuthState(status: state.status, user: state.user);
     try {
-      final user = await _repository.login(
+      final challenge = await _repository.login(
         identifier: identifier,
         password: password,
       );
+      state = AuthState(status: state.status, user: state.user);
+      return challenge;
+    } on ApiException catch (error) {
+      state = AuthState(
+        status: state.status,
+        user: state.user,
+        error: error.message,
+        fieldErrors: error.fieldErrors,
+      );
+      return null;
+    }
+  }
+
+  Future<bool> verifyLoginOtp({
+    required String challengeId,
+    required String otpCode,
+  }) async {
+    state = AuthState(status: state.status, user: state.user);
+    try {
+      final user = await _repository.verifyLoginOtp(
+        challengeId: challengeId,
+        otpCode: otpCode,
+      );
       state = AuthState(status: AuthStatus.authenticated, user: user);
+      return true;
+    } on ApiException catch (error) {
+      state = AuthState(
+        status: state.status,
+        user: state.user,
+        error: error.message,
+        fieldErrors: error.fieldErrors,
+      );
+      return false;
+    }
+  }
+
+  Future<OtpChallenge?> resendLoginOtp(String challengeId) async {
+    state = AuthState(status: state.status, user: state.user);
+    try {
+      return await _repository.resendLoginOtp(challengeId);
+    } on ApiException catch (error) {
+      state = AuthState(
+        status: state.status,
+        user: state.user,
+        error: error.message,
+        fieldErrors: error.fieldErrors,
+      );
+      return null;
+    }
+  }
+
+  Future<bool> forgotPassword(String email) async {
+    state = AuthState(status: state.status, user: state.user);
+    try {
+      await _repository.forgotPassword(email);
+      return true;
+    } on ApiException catch (error) {
+      state = AuthState(
+        status: state.status,
+        user: state.user,
+        error: error.message,
+        fieldErrors: error.fieldErrors,
+      );
+      return false;
+    }
+  }
+
+  Future<bool> resetPassword({
+    required String email,
+    required String otpCode,
+    required String password,
+    required String passwordConfirmation,
+  }) async {
+    state = AuthState(status: state.status, user: state.user);
+    try {
+      await _repository.resetPassword(
+        email: email,
+        otpCode: otpCode,
+        password: password,
+        passwordConfirmation: passwordConfirmation,
+      );
       return true;
     } on ApiException catch (error) {
       state = AuthState(

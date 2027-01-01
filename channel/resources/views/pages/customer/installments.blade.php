@@ -2,7 +2,8 @@
 
 use App\Contracts\CoreGateway;
 use App\Exceptions\CoreGatewayException;
-use App\Services\PinGate;
+use App\Models\OtpChallenge;
+use App\Services\OtpService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Title;
@@ -26,7 +27,13 @@ new #[Title('Angsuran')] class extends Component
 
     public string $paymentAmount = '';
 
-    public string $pin = '';
+    public string $otpChallengeId = '';
+
+    public string $otpCode = '';
+
+    public string $otpMaskedEmail = '';
+
+    public string $otpExpiresAt = '';
 
     public string $paymentError = '';
 
@@ -81,6 +88,7 @@ new #[Title('Angsuran')] class extends Component
         $this->installmentCount = max(1, min((int) $this->installmentCount, max(1, $payableCount)));
         $this->applyInstallmentSelection();
         $this->paymentError = '';
+        $this->resetOtpState();
         $this->paymentIdempotencyKey = (string) Str::uuid();
     }
 
@@ -115,6 +123,7 @@ new #[Title('Angsuran')] class extends Component
     public function updatedPaymentAmount(): void
     {
         $this->paymentError = '';
+        $this->resetOtpState();
         $this->paymentIdempotencyKey = (string) Str::uuid();
     }
 
@@ -126,6 +135,7 @@ new #[Title('Angsuran')] class extends Component
 
         $this->paymentAmount = (string) round($this->selectedInstallmentOutstanding(), 2);
         $this->paymentError = '';
+        $this->resetOtpState();
         $this->paymentIdempotencyKey = (string) Str::uuid();
     }
 
@@ -136,86 +146,96 @@ new #[Title('Angsuran')] class extends Component
         $this->selectedInstallmentIds = [];
         $this->installmentCount = 1;
         $this->paymentAmount = '';
-        $this->pin = '';
+        $this->resetOtpState();
         $this->paymentError = '';
         $this->paymentIdempotencyKey = '';
         $this->payoffQuote = [];
         $this->resetValidation();
     }
 
+    public function requestPaymentOtp(): void
+    {
+        $this->paymentError = '';
+        $this->resetValidation();
+
+        $payload = $this->validatePaymentContext();
+
+        if ($payload === null) {
+            return;
+        }
+
+        $otp = app(OtpService::class);
+        $user = auth()->user();
+        $payloadHash = $otp->payloadHash($payload);
+        $wait = $otp->cooldownRemaining($user, OtpService::PURPOSE_TRANSACTION, $payloadHash);
+
+        if ($wait > 0) {
+            $this->addError('otpCode', 'Tunggu '.$wait.' detik sebelum mengirim ulang kode.');
+
+            return;
+        }
+
+        try {
+            $challenge = $otp->issue($user, OtpService::PURPOSE_TRANSACTION, $payload);
+        } catch (\Throwable $exception) {
+            report($exception);
+            $this->addError('otpCode', 'Gagal mengirim kode OTP. Silakan coba lagi.');
+
+            return;
+        }
+
+        $described = $otp->describe($challenge);
+        $this->otpChallengeId = (string) $described['challenge_id'];
+        $this->otpMaskedEmail = (string) $described['masked_email'];
+        $this->otpExpiresAt = $challenge->expires_at->toISOString();
+        $this->otpCode = '';
+        $this->resetValidation('otpCode');
+        $this->dispatch('toast', type: 'success', description: 'Kode OTP telah dikirim ke email Anda.');
+    }
+
     public function submitPayment(): void
     {
         $this->paymentError = '';
+        $this->resetValidation();
 
-        $rules = [
-            'pin' => ['required', 'digits:6'],
-        ];
+        $payload = $this->validatePaymentContext(withOtp: true);
 
-        if ($this->paymentMode === 'payment') {
-            $rules['paymentAmount'] = ['required', 'numeric', 'gt:0'];
-            $rules['installmentCount'] = ['required', 'integer', 'min:1', 'max:'.max(1, count($this->payableInstallments()))];
+        if ($payload === null) {
+            return;
         }
 
-        $this->validate($rules, [
-            'paymentAmount.required' => 'Nominal pembayaran wajib diisi.',
-            'paymentAmount.numeric' => 'Nominal pembayaran harus berupa angka.',
-            'paymentAmount.gt' => 'Nominal pembayaran harus lebih dari nol.',
-            'installmentCount.required' => 'Jumlah angsuran wajib dipilih.',
-            'installmentCount.integer' => 'Jumlah angsuran tidak valid.',
-            'installmentCount.min' => 'Pilih minimal satu angsuran.',
-            'installmentCount.max' => 'Jumlah angsuran melebihi tagihan yang belum lunas.',
-            'pin.required' => 'PIN transaksi wajib diisi.',
-            'pin.digits' => 'PIN transaksi harus 6 digit.',
-        ]);
-
-        if ($this->paymentMode === 'payment') {
-            $amountValue = (float) $this->paymentAmount;
-
-            if (! $this->meetsMinimumPayment($amountValue)) {
-                $this->addError('paymentAmount', 'Minimal pembayaran angsuran adalah Rp 100.000, kecuali pelunasan penuh tagihan di bawah Rp 100.000.');
-
-                return;
-            }
-
-            $this->selectedInstallmentIds = array_map(
-                fn (array $installment): int => (int) $installment['id'],
-                array_slice($this->payableInstallments(), 0, $this->installmentCount),
-            );
-
-            if ($this->selectedInstallmentIds === []) {
-                $this->addError('installmentCount', 'Pilih minimal satu angsuran.');
-
-                return;
-            }
-        }
-
-        $gate = app(PinGate::class);
+        $challenge = $this->otpChallengeId === ''
+            ? null
+            : OtpChallenge::query()->find($this->otpChallengeId);
+        $otp = app(OtpService::class);
         $user = auth()->user();
 
-        if (! $gate->verify($user, $this->pin)) {
-            $user->refresh();
-            $this->addError('pin', $user->isPinLocked()
-                ? 'PIN terkunci sementara. Coba lagi beberapa saat.'
-                : 'PIN tidak valid.');
+        if (
+            $challenge === null
+            || $challenge->purpose !== OtpService::PURPOSE_TRANSACTION
+            || ! $otp->verify($challenge, $this->otpCode, $user, OtpService::PURPOSE_TRANSACTION, $payload)
+        ) {
+            $this->otpCode = '';
+            $this->addError('otpCode', 'Kode OTP tidak valid atau sudah kedaluwarsa.');
 
             return;
         }
 
         $mode = $this->paymentMode;
-        $this->pin = '';
+        $this->resetOtpState();
         $core = app(CoreGateway::class);
 
         try {
             if ($mode === 'payoff') {
                 $result = $core->payoffCustomerLoan(auth()->id(), $this->loanId, $this->paymentIdempotencyKey);
             } else {
-                $payload = ['amount' => (float) $this->paymentAmount];
+                $corePayload = ['amount' => (float) $this->paymentAmount];
 
                 if ($this->selectedInstallmentIds !== []) {
-                    $payload['installment_ids'] = array_values($this->selectedInstallmentIds);
+                    $corePayload['installment_ids'] = array_values($this->selectedInstallmentIds);
                 }
 
-                $result = $core->payCustomerLoan(auth()->id(), $this->loanId, $payload, $this->paymentIdempotencyKey);
+                $result = $core->payCustomerLoan(auth()->id(), $this->loanId, $corePayload, $this->paymentIdempotencyKey);
             }
         } catch (CoreGatewayException $exception) {
             $message = $this->coreMessage($exception, 'Pembayaran gagal diproses. Silakan coba lagi.');
@@ -242,6 +262,81 @@ new #[Title('Angsuran')] class extends Component
         $this->dispatch('toast', type: 'success', description: $mode === 'payoff'
             ? 'Pelunasan berhasil diproses.'
             : 'Pembayaran angsuran berhasil diproses.');
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function validatePaymentContext(bool $withOtp = false): ?array
+    {
+        $rules = [];
+
+        if ($withOtp) {
+            $rules['otpCode'] = ['required', 'digits:6'];
+        }
+
+        if ($this->paymentMode === 'payment') {
+            $rules['paymentAmount'] = ['required', 'numeric', 'gt:0'];
+            $rules['installmentCount'] = ['required', 'integer', 'min:1', 'max:'.max(1, count($this->payableInstallments()))];
+        }
+
+        if ($rules !== []) {
+            $this->validate($rules, [
+                'paymentAmount.required' => 'Nominal pembayaran wajib diisi.',
+                'paymentAmount.numeric' => 'Nominal pembayaran harus berupa angka.',
+                'paymentAmount.gt' => 'Nominal pembayaran harus lebih dari nol.',
+                'installmentCount.required' => 'Jumlah angsuran wajib dipilih.',
+                'installmentCount.integer' => 'Jumlah angsuran tidak valid.',
+                'installmentCount.min' => 'Pilih minimal satu angsuran.',
+                'installmentCount.max' => 'Jumlah angsuran melebihi tagihan yang belum lunas.',
+                'otpCode.required' => 'Kode OTP wajib diisi. Minta kode OTP terlebih dahulu.',
+                'otpCode.digits' => 'Kode OTP harus 6 digit.',
+            ]);
+        }
+
+        if ($this->paymentMode === 'payment') {
+            $amountValue = (float) $this->paymentAmount;
+
+            if (! $this->meetsMinimumPayment($amountValue)) {
+                $this->addError('paymentAmount', 'Minimal pembayaran angsuran adalah Rp 100.000, kecuali pelunasan penuh tagihan di bawah Rp 100.000.');
+
+                return null;
+            }
+
+            $this->selectedInstallmentIds = array_map(
+                fn (array $installment): int => (int) $installment['id'],
+                array_slice($this->payableInstallments(), 0, $this->installmentCount),
+            );
+
+            if ($this->selectedInstallmentIds === []) {
+                $this->addError('installmentCount', 'Pilih minimal satu angsuran.');
+
+                return null;
+            }
+
+            $payload = [
+                'mode' => 'payment',
+                'loan_id' => $this->loanId,
+                'amount' => (float) $this->paymentAmount,
+                'installment_ids' => array_values($this->selectedInstallmentIds),
+            ];
+
+            return $payload;
+        }
+
+        return [
+            'mode' => 'payoff',
+            'loan_id' => $this->loanId,
+        ];
+    }
+
+    private function resetOtpState(): void
+    {
+        $this->otpChallengeId = '';
+        $this->otpCode = '';
+        $this->otpMaskedEmail = '';
+        $this->otpExpiresAt = '';
+        $this->resetValidation('otpCode');
     }
 
     public function selectedLoan(): ?array
@@ -343,7 +438,7 @@ new #[Title('Angsuran')] class extends Component
     private function preparePaymentModal(): void
     {
         $this->showPaymentModal = true;
-        $this->pin = '';
+        $this->resetOtpState();
         $this->paymentError = '';
         $this->paymentIdempotencyKey = (string) Str::uuid();
         $this->resetValidation();
@@ -736,29 +831,68 @@ new #[Title('Angsuran')] class extends Component
                     @endif
 
                     <x-ui.field>
-                        <x-ui.field-label for="transaction_pin">{{ __('PIN Transaksi') }}</x-ui.field-label>
-                        <x-ui.input
-                            id="transaction_pin"
-                            wire:model="pin"
-                            type="password"
-                            :toggle="false"
-                            inputmode="numeric"
-                            autocomplete="one-time-code"
-                            maxlength="6"
-                            required
-                            placeholder="••••••"
-                            class="text-center text-lg font-extrabold tracking-[0.4em]"
-                            :aria-invalid="$errors->has('pin') ? 'true' : null"
-                        />
-                        <x-ui.field-error :messages="$errors->get('pin')" />
-                        <x-ui.field-description>{{ __('PIN hanya dipakai untuk mengonfirmasi transaksi ini.') }}</x-ui.field-description>
+                        <x-ui.field-label for="payment_otp_code">{{ __('Kode OTP') }}</x-ui.field-label>
+                        @if ($otpChallengeId === '')
+                            <x-ui.button
+                                type="button"
+                                variant="outline"
+                                class="w-full"
+                                wire:click="requestPaymentOtp"
+                                wire:loading.attr="disabled"
+                                wire:target="requestPaymentOtp"
+                            >
+                                <x-lucide-mail class="size-4" />
+                                {{ __('Kirim kode OTP ke email') }}
+                            </x-ui.button>
+                            <x-ui.field-description>
+                                {{ __('Kode OTP 6 digit akan dikirim ke email terdaftar untuk mengonfirmasi transaksi ini.') }}
+                            </x-ui.field-description>
+                        @else
+                            <p class="text-xs font-medium text-muted-foreground">
+                                {{ __('Kode OTP telah dikirim ke :email.', ['email' => $otpMaskedEmail]) }}
+                            </p>
+                            <x-ui.input
+                                id="payment_otp_code"
+                                wire:model="otpCode"
+                                type="text"
+                                inputmode="numeric"
+                                autocomplete="one-time-code"
+                                maxlength="6"
+                                required
+                                placeholder="••••••"
+                                class="text-center text-lg font-extrabold tracking-[0.4em]"
+                                :aria-invalid="$errors->has('otpCode') ? 'true' : null"
+                            />
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="text-xs font-medium text-muted-foreground">
+                                    {{ __('Kode berlaku sampai :time.', ['time' => \Illuminate\Support\Carbon::parse($otpExpiresAt)->format('H:i')]) }}
+                                </p>
+                                <button
+                                    type="button"
+                                    wire:click="requestPaymentOtp"
+                                    wire:loading.attr="disabled"
+                                    wire:target="requestPaymentOtp"
+                                    class="text-xs font-bold underline underline-offset-4"
+                                >
+                                    {{ __('Kirim ulang kode') }}
+                                </button>
+                            </div>
+                        @endif
+                        <x-ui.field-error :messages="$errors->get('otpCode')" />
+                        <x-ui.field-description>{{ __('Jangan bagikan kode OTP kepada siapa pun, termasuk petugas BIS.') }}</x-ui.field-description>
                     </x-ui.field>
 
                     <div class="flex gap-2">
                         <x-ui.button type="button" variant="ghost" class="flex-1" wire:click="closePaymentModal">
                             {{ __('Batal') }}
                         </x-ui.button>
-                        <x-ui.button type="submit" class="flex-1" wire:loading.attr="disabled" wire:target="submitPayment">
+                        <x-ui.button
+                            type="submit"
+                            class="flex-1"
+                            :disabled="$otpChallengeId === ''"
+                            wire:loading.attr="disabled"
+                            wire:target="submitPayment"
+                        >
                             {{ $paymentMode === 'payoff' ? __('Lunasi Sekarang') : __('Bayar Sekarang') }}
                         </x-ui.button>
                     </div>

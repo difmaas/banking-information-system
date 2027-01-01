@@ -98,7 +98,7 @@
                             </span>
                             <span class="inline-flex items-center gap-1.5">
                                 <x-lucide-lock class="size-4 text-brand-lime" />
-                                {{ __('PIN transaksi') }}
+                                {{ __('Verifikasi OTP') }}
                             </span>
                             <span class="inline-flex items-center gap-1.5">
                                 <x-lucide-database class="size-4 text-brand-lime" />
@@ -128,7 +128,7 @@
                 </div>
                 <div class="rounded-2xl border-[1.5px] border-foreground bg-brand-sky p-4 text-foreground shadow-sm">
                     <p class="text-3xl font-black tracking-tight">6</p>
-                    <p class="mt-1 text-xs font-bold">{{ __('Digit PIN untuk konfirmasi transaksi') }}</p>
+                    <p class="mt-1 text-xs font-bold">{{ __('Kode sekali pakai untuk konfirmasi transaksi') }}</p>
                 </div>
                 <div class="rounded-2xl border-[1.5px] border-foreground bg-brand-pink p-4 text-foreground shadow-sm">
                     <p class="text-3xl font-black tracking-tight">1</p>
@@ -220,7 +220,7 @@
                         <span class="flex size-12 items-center justify-center rounded-2xl border-[1.5px] border-foreground bg-brand-lime text-lg font-black text-foreground shadow-sm">01</span>
                         <p class="mt-5 text-base font-extrabold">{{ __('Daftar akun') }}</p>
                         <p class="mt-2 text-sm leading-6 text-muted-foreground">
-                            {{ __('Isi data diri, NIK, nomor HP, dan email. Buat kata sandi lalu atur PIN transaksi Anda.') }}
+                            {{ __('Isi data diri, NIK, nomor HP, dan email. Buat kata sandi untuk mulai mengakses portal.') }}
                         </p>
                         <span class="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-foreground">
                             <x-lucide-user-round class="size-4" />
@@ -266,7 +266,7 @@
                             {{ __('Dibangun untuk menjaga data dan transaksi Anda.') }}
                         </h2>
                         <p class="mt-3 text-sm leading-6 text-white/70">
-                            {{ __('Setiap akses ke data nasabah dilindungi berlapis, mulai dari kata sandi, PIN transaksi, hingga penguncian sesi otomatis.') }}
+                            {{ __('Setiap akses ke data nasabah dilindungi berlapis, mulai dari kata sandi, verifikasi kode OTP, hingga penguncian sesi otomatis.') }}
                         </p>
                     </div>
 
@@ -275,7 +275,7 @@
                             <span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-foreground bg-brand-lime text-foreground">
                                 <x-lucide-check class="size-3" />
                             </span>
-                            {{ __('Konfirmasi PIN untuk pengajuan dan transaksi penting.') }}
+                            {{ __('Konfirmasi kode OTP untuk pengajuan dan transaksi penting.') }}
                         </li>
                         <li class="flex items-start gap-3">
                             <span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-foreground bg-brand-lime text-foreground">
@@ -302,8 +302,8 @@
                                 <x-lucide-lock-keyhole class="size-5" />
                             </span>
                             <div>
-                                <p class="text-sm font-extrabold">{{ __('PIN transaksi 6 digit') }}</p>
-                                <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ __('Diperlukan saat mengirim pengajuan kredit dan membuka sesi yang terkunci.') }}</p>
+                                <p class="text-sm font-extrabold">{{ __('Verifikasi kode OTP 6 digit') }}</p>
+                                <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ __('Diperlukan saat masuk, mengirim pengajuan kredit, dan mengonfirmasi transaksi.') }}</p>
                             </div>
                         </div>
 
@@ -323,14 +323,14 @@
                             </span>
                             <div>
                                 <p class="text-sm font-extrabold">{{ __('Koneksi terenkripsi') }}</p>
-                                <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ __('Kata sandi, PIN, dan data pribadi dikirim melalui koneksi yang aman.') }}</p>
+                                <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ __('Kata sandi, kode OTP, dan data pribadi dikirim melalui koneksi yang aman.') }}</p>
                             </div>
                         </div>
                     </div>
 
                     <div class="mt-5 flex items-start gap-2.5 rounded-2xl border-[1.5px] border-dashed border-foreground/25 p-4 text-xs font-medium leading-5 text-muted-foreground">
                         <x-lucide-circle-help class="mt-0.5 size-4 shrink-0 text-foreground" />
-                        <p>{{ __('Jangan pernah membagikan kata sandi, PIN, atau kode OTP kepada siapa pun, termasuk petugas kami.') }}</p>
+                        <p>{{ __('Jangan pernah membagikan kata sandi atau kode OTP kepada siapa pun, termasuk petugas kami.') }}</p>
                     </div>
                 </div>
             </section>
@@ -377,7 +377,7 @@
                             </span>
                         </summary>
                         <p class="border-t-[1.5px] border-dashed border-border px-5 py-4 text-sm leading-6 text-muted-foreground">
-                            {{ __('Masuk ke portal, pilih Pinjaman lalu Ajukan Kredit. Isi produk, nominal, tenor, dan tujuan, lihat simulasi angsuran, lalu kirim pengajuan dengan konfirmasi PIN.') }}
+                            {{ __('Masuk ke portal, pilih Pinjaman lalu Ajukan Kredit. Isi produk, nominal, tenor, dan tujuan, lihat simulasi angsuran, lalu kirim pengajuan dengan konfirmasi kode OTP.') }}
                         </p>
                     </details>
 
@@ -401,7 +401,7 @@
                             </span>
                         </summary>
                         <p class="border-t-[1.5px] border-dashed border-border px-5 py-4 text-sm leading-6 text-muted-foreground">
-                            {{ __('Ya. Portal menggunakan kata sandi, PIN transaksi 6 digit, penguncian sesi otomatis, dan koneksi terenkripsi. Data kewajiban juga mengikuti catatan core banking.') }}
+                            {{ __('Ya. Portal menggunakan kata sandi, verifikasi kode OTP 6 digit, penguncian sesi otomatis, dan koneksi terenkripsi. Data kewajiban juga mengikuti catatan core banking.') }}
                         </p>
                     </details>
                 </div>
@@ -462,7 +462,7 @@
                             </span>
                             <span class="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-foreground/15 bg-muted px-2.5 py-1 text-[11px] font-bold text-foreground">
                                 <x-lucide-lock class="size-3.5" />
-                                {{ __('PIN transaksi') }}
+                                {{ __('Verifikasi OTP') }}
                             </span>
                         </div>
                     </div>

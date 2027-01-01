@@ -3,56 +3,36 @@
 use App\Contracts\CoreGateway;
 use App\Exceptions\CoreGatewayException;
 use App\Models\User;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
-test('api pin status reports whether the customer has set a pin', function () {
+function requestTransactionOtp(object $test, User $user, string $path, array $data = []): array
+{
+    Mail::fake();
+
+    $response = $test->postJson($path, $data, [
+        'Idempotency-Key' => (string) Str::uuid(),
+    ]);
+
+    $response->assertOk()
+        ->assertJsonStructure([
+            'message',
+            'data' => ['challenge_id', 'masked_email', 'expires_at', 'resend_after_seconds'],
+        ]);
+
+    return [
+        'challenge_id' => (string) $response->json('data.challenge_id'),
+        'otp_code' => captureOtpCode($user->email),
+    ];
+}
+
+test('api loan payment verifies transaction OTP and forwards only payment fields to core', function () {
     $user = User::factory()->create();
     Sanctum::actingAs($user);
 
-    $this->getJson('/api/v1/auth/pin')
-        ->assertOk()
-        ->assertJsonPath('data.has_pin', true)
-        ->assertJsonPath('data.is_locked', false);
-});
-
-test('api pin setup validates current password and stores a hashed pin', function () {
-    $user = User::factory()->withoutPin()->create();
-    Sanctum::actingAs($user);
-
-    $this->postJson('/api/v1/auth/pin', [
-        'current_password' => 'password',
-        'pin' => '246810',
-        'pin_confirmation' => '246810',
-    ], ['Idempotency-Key' => (string) Str::uuid()])
-        ->assertCreated()
-        ->assertJsonPath('data.has_pin', true);
-
-    $user->refresh();
-
-    expect(Hash::check('246810', (string) $user->pin_hash))->toBeTrue()
-        ->and($user->pin_hash)->not->toBe('246810');
-});
-
-test('api pin setup rejects wrong password and weak pin', function () {
-    $user = User::factory()->withoutPin()->create();
-    Sanctum::actingAs($user);
-
-    $this->postJson('/api/v1/auth/pin', [
-        'current_password' => 'wrong-password',
-        'pin' => '123456',
-        'pin_confirmation' => '123456',
-    ], ['Idempotency-Key' => (string) Str::uuid()])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['current_password', 'pin']);
-
-    expect($user->refresh()->pin_hash)->toBeNull();
-});
-
-test('api loan payment verifies pin and forwards only payment fields to core', function () {
-    $user = User::factory()->create();
-    Sanctum::actingAs($user);
+    $payload = ['installment_id' => 55, 'amount' => 125000];
+    $otp = requestTransactionOtp($this, $user, '/api/v1/loans/12/payments/otp', $payload);
 
     $gateway = Mockery::mock(CoreGateway::class);
     $gateway->shouldReceive('payCustomerLoan')
@@ -67,15 +47,15 @@ test('api loan payment verifies pin and forwards only payment fields to core', f
     app()->instance(CoreGateway::class, $gateway);
 
     $this->postJson('/api/v1/loans/12/payments', [
-        'installment_id' => 55,
-        'amount' => 125000,
-        'pin' => '654321',
+        ...$payload,
+        'otp_challenge_id' => $otp['challenge_id'],
+        'otp_code' => $otp['otp_code'],
     ], ['Idempotency-Key' => (string) Str::uuid()])
         ->assertCreated()
         ->assertJsonPath('data.reference', 'CHN-TEST');
 });
 
-test('api loan payment rejects missing and invalid pin before calling core', function () {
+test('api loan payment rejects missing and invalid OTP before calling core', function () {
     $user = User::factory()->create();
     Sanctum::actingAs($user);
 
@@ -87,46 +67,68 @@ test('api loan payment rejects missing and invalid pin before calling core', fun
         'amount' => 125000,
     ], ['Idempotency-Key' => (string) Str::uuid()])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['pin']);
+        ->assertJsonValidationErrors(['otp_challenge_id', 'otp_code']);
+
+    $otp = requestTransactionOtp($this, $user, '/api/v1/loans/12/payments/otp', [
+        'amount' => 125000,
+    ]);
 
     $this->postJson('/api/v1/loans/12/payments', [
         'amount' => 125000,
-        'pin' => '000000',
+        'otp_challenge_id' => $otp['challenge_id'],
+        'otp_code' => '000000',
     ], ['Idempotency-Key' => (string) Str::uuid()])
         ->assertUnprocessable()
-        ->assertJsonPath('message', 'PIN tidak valid.')
-        ->assertJsonValidationErrors(['pin']);
+        ->assertJsonPath('message', 'Kode OTP tidak valid atau sudah kedaluwarsa.')
+        ->assertJsonValidationErrors(['otp_code']);
 });
 
-test('api loan payment requires pin setup and locks after too many failures', function () {
-    $user = User::factory()->withoutPin()->create();
+test('api transaction OTP is bound to the payment payload and can only be used once', function () {
+    $user = User::factory()->create();
     Sanctum::actingAs($user);
 
     $gateway = Mockery::mock(CoreGateway::class);
-    $gateway->shouldReceive('payCustomerLoan')->never();
+    $gateway->shouldReceive('payCustomerLoan')
+        ->once()
+        ->with($user->id, 12, ['amount' => 125000.0])
+        ->andReturn([
+            'id' => 79,
+            'reference' => 'CHN-OTP-BOUND',
+            'amount' => '125000.00',
+            'status' => 'Aktif',
+        ]);
     app()->instance(CoreGateway::class, $gateway);
 
-    $this->postJson('/api/v1/loans/12/payments', [
+    $otp = requestTransactionOtp($this, $user, '/api/v1/loans/12/payments/otp', [
         'amount' => 125000,
-        'pin' => '654321',
-    ], ['Idempotency-Key' => (string) Str::uuid()])
-        ->assertStatus(409)
-        ->assertJsonPath('message', 'PIN transaksi belum dibuat.');
-
-    $lockedUser = User::factory()->create(['pin_failed_attempts' => 4]);
-    Sanctum::actingAs($lockedUser);
+    ]);
 
     $this->postJson('/api/v1/loans/12/payments', [
-        'amount' => 125000,
-        'pin' => '000000',
+        'amount' => 130000,
+        'otp_challenge_id' => $otp['challenge_id'],
+        'otp_code' => $otp['otp_code'],
     ], ['Idempotency-Key' => (string) Str::uuid()])
-        ->assertStatus(423)
-        ->assertJsonValidationErrors(['pin']);
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['otp_code']);
 
-    expect($lockedUser->refresh()->isPinLocked())->toBeTrue();
+    $this->postJson('/api/v1/loans/12/payments', [
+        'amount' => 125000,
+        'otp_challenge_id' => $otp['challenge_id'],
+        'otp_code' => $otp['otp_code'],
+    ], ['Idempotency-Key' => (string) Str::uuid()])
+        ->assertCreated()
+        ->assertJsonPath('data.reference', 'CHN-OTP-BOUND');
+
+    $this->postJson('/api/v1/loans/12/payments', [
+        'amount' => 125000,
+        'otp_challenge_id' => $otp['challenge_id'],
+        'otp_code' => $otp['otp_code'],
+    ], ['Idempotency-Key' => (string) Str::uuid()])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['otp_code']);
 });
 
-test('api loan payoff quote and payoff require a valid pin for writes', function () {
+test('api loan payoff quote and payoff require a valid transaction OTP for writes', function () {
     $user = User::factory()->create();
     Sanctum::actingAs($user);
 
@@ -156,8 +158,16 @@ test('api loan payoff quote and payoff require a valid pin for writes', function
         ->assertOk()
         ->assertJsonPath('data.total', 5000000);
 
+    $this->postJson('/api/v1/loans/12/payoff', [], [
+        'Idempotency-Key' => (string) Str::uuid(),
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['otp_challenge_id', 'otp_code']);
+
+    $otp = requestTransactionOtp($this, $user, '/api/v1/loans/12/payoff/otp');
+
     $this->postJson('/api/v1/loans/12/payoff', [
-        'pin' => '654321',
+        'otp_challenge_id' => $otp['challenge_id'],
+        'otp_code' => $otp['otp_code'],
     ], ['Idempotency-Key' => (string) Str::uuid()])
         ->assertOk()
         ->assertJsonPath('data.status', 'Lunas');
@@ -175,9 +185,14 @@ test('api payment maps core rejection to the customer facing message', function 
         ]));
     app()->instance(CoreGateway::class, $gateway);
 
+    $otp = requestTransactionOtp($this, $user, '/api/v1/loans/12/payments/otp', [
+        'amount' => 125000,
+    ]);
+
     $this->postJson('/api/v1/loans/12/payments', [
         'amount' => 125000,
-        'pin' => '654321',
+        'otp_challenge_id' => $otp['challenge_id'],
+        'otp_code' => $otp['otp_code'],
     ], ['Idempotency-Key' => (string) Str::uuid()])
         ->assertStatus(422)
         ->assertJsonPath('message', 'Saldo rekening nasabah tidak mencukupi.');
@@ -200,17 +215,20 @@ test('api loan payment validates and forwards selected installment ids to core',
         ]);
     app()->instance(CoreGateway::class, $gateway);
 
+    $payload = ['installment_ids' => [55, 56], 'amount' => 210000];
+    $otp = requestTransactionOtp($this, $user, '/api/v1/loans/12/payments/otp', $payload);
+
     $this->postJson('/api/v1/loans/12/payments', [
-        'installment_ids' => [55, 56],
-        'amount' => 210000,
-        'pin' => '654321',
+        ...$payload,
+        'otp_challenge_id' => $otp['challenge_id'],
+        'otp_code' => $otp['otp_code'],
     ], ['Idempotency-Key' => (string) Str::uuid()])
         ->assertCreated()
         ->assertJsonPath('data.reference', 'CHN-MULTI-TEST')
         ->assertJsonPath('data.installment_numbers', [1, 2]);
 });
 
-test('api loan payment validates selected installment ids before verifying pin', function () {
+test('api loan payment validates selected installment ids before verifying OTP', function () {
     $user = User::factory()->create();
     Sanctum::actingAs($user);
 
@@ -221,7 +239,8 @@ test('api loan payment validates selected installment ids before verifying pin',
     $this->postJson('/api/v1/loans/12/payments', [
         'installment_ids' => [55, 55],
         'amount' => 210000,
-        'pin' => '000000',
+        'otp_challenge_id' => (string) Str::uuid(),
+        'otp_code' => '000000',
     ], ['Idempotency-Key' => (string) Str::uuid()])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['installment_ids.0' => 'Pilihan angsuran tidak boleh duplikat.']);
@@ -229,7 +248,8 @@ test('api loan payment validates selected installment ids before verifying pin',
     $this->postJson('/api/v1/loans/12/payments', [
         'installment_ids' => [],
         'amount' => 210000,
-        'pin' => '654321',
+        'otp_challenge_id' => (string) Str::uuid(),
+        'otp_code' => '000000',
     ], ['Idempotency-Key' => (string) Str::uuid()])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['installment_ids']);

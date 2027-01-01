@@ -2,7 +2,6 @@
 
 use App\Exceptions\CoreGatewayException;
 use App\Http\Middleware\EnsureIdempotencyKey;
-use App\Http\Middleware\EnsurePinSetup;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -26,7 +25,6 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
             'idempotency' => EnsureIdempotencyKey::class,
-            'pin.setup' => EnsurePinSetup::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

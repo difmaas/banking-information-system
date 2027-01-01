@@ -202,7 +202,7 @@ class HttpCoreGateway implements CoreGateway
      */
     private function redact(array $payload): array
     {
-        $sensitive = ['nik', 'phone', 'password', 'password_confirmation', 'current_password', 'pin', 'pin_confirmation'];
+        $sensitive = ['nik', 'phone', 'password', 'password_confirmation', 'current_password'];
 
         foreach ($payload as $key => $value) {
             if (in_array($key, $sensitive, true)) {

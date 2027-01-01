@@ -1,11 +1,16 @@
 <?php
 
+use App\Mail\OtpCodeMail;
+use App\Models\OtpChallenge;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
-test('api login returns token', function () {
+test('api login sends an OTP challenge without issuing a token', function () {
+    Mail::fake();
+
     $user = User::factory()->create([
         'email' => 'nasabah@example.com',
         'password' => Hash::make('password'),
@@ -19,21 +24,79 @@ test('api login returns token', function () {
     $response->assertOk()
         ->assertJsonStructure([
             'message',
-            'data' => ['user', 'token'],
-        ]);
+            'data' => ['challenge_id', 'masked_email', 'expires_at', 'resend_after_seconds'],
+        ])
+        ->assertJsonMissingPath('data.token');
+
+    Mail::assertSent(OtpCodeMail::class, fn (OtpCodeMail $mail): bool => $mail->hasTo($user->email));
+
+    expect(OtpChallenge::query()
+        ->where('user_id', $user->id)
+        ->where('purpose', 'login')
+        ->whereNull('consumed_at')
+        ->exists())->toBeTrue();
 });
 
 test('api login accepts phone number', function () {
+    Mail::fake();
+
     $user = User::factory()->create([
         'phone' => '081234567890',
         'password' => Hash::make('password'),
     ]);
 
-    $this->postJson('/api/v1/auth/login', [
+    $response = $this->postJson('/api/v1/auth/login', [
         'email' => $user->phone,
         'password' => 'password',
-    ])->assertOk()
+    ]);
+
+    $response->assertOk()
+        ->assertJsonStructure(['data' => ['challenge_id', 'masked_email']]);
+
+    Mail::assertSent(OtpCodeMail::class, fn (OtpCodeMail $mail): bool => $mail->hasTo($user->email));
+});
+
+test('api login verifies OTP and returns token', function () {
+    Mail::fake();
+
+    $user = User::factory()->create([
+        'email' => 'nasabah@example.com',
+        'password' => Hash::make('password'),
+    ]);
+
+    $challengeId = $this->postJson('/api/v1/auth/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertOk()->json('data.challenge_id');
+
+    $response = $this->postJson('/api/v1/auth/login/otp/verify', [
+        'challenge_id' => $challengeId,
+        'otp_code' => captureOtpCode($user->email),
+    ]);
+
+    $response->assertOk()
+        ->assertJsonStructure(['message', 'data' => ['user', 'token']])
         ->assertJsonPath('data.user.id', $user->id);
+});
+
+test('api login rejects an invalid OTP', function () {
+    Mail::fake();
+
+    $user = User::factory()->create([
+        'email' => 'nasabah@example.com',
+        'password' => Hash::make('password'),
+    ]);
+
+    $challengeId = $this->postJson('/api/v1/auth/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertOk()->json('data.challenge_id');
+
+    $this->postJson('/api/v1/auth/login/otp/verify', [
+        'challenge_id' => $challengeId,
+        'otp_code' => '000000',
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['otp_code']);
 });
 
 test('api profile update accepts employment completeness fields', function () {

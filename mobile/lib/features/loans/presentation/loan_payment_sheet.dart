@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-
 import '../../../app/theme.dart';
 import '../../../core/error/api_exception.dart';
 import '../../../core/models/models.dart';
@@ -10,7 +8,6 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/utils/idempotency.dart';
 import '../../../shared/widgets/ui.dart';
 import '../../account/data/account_providers.dart';
-import '../../profile/data/pin_providers.dart';
 import '../data/loan_providers.dart';
 
 /// Opens the bottom sheet for an installment payment or full payoff.
@@ -170,11 +167,15 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
 
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _amountController;
-  final _pinController = TextEditingController();
+  final _otpController = TextEditingController();
   late int _installmentCount;
   bool _submitting = false;
+  bool _requestingOtp = false;
+  OtpChallenge? _challenge;
   late String _idempotencyKey;
   String? _errorMessage;
+
+  bool get _busy => _submitting || _requestingOtp;
 
   @override
   void initState() {
@@ -188,7 +189,7 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
   @override
   void dispose() {
     _amountController.dispose();
-    _pinController.dispose();
+    _otpController.dispose();
     super.dispose();
   }
 
@@ -294,93 +295,139 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
     _installmentCount = _normalizedCount(value);
     _amountController.text = _plainAmount(_outstanding);
     _idempotencyKey = newIdempotencyKey('payment');
+    _otpController.clear();
     setState(() {
+      _challenge = null;
       _errorMessage = null;
     });
   }
 
   void _onAmountChanged(String _) {
     _idempotencyKey = newIdempotencyKey('payment');
+    _otpController.clear();
     setState(() {
+      _challenge = null;
       _errorMessage = null;
     });
   }
 
   void _fillFullAmount() {
-    if (widget.payoff || _submitting) return;
+    if (widget.payoff || _busy) return;
     _amountController.text = _plainAmount(_outstanding);
     _idempotencyKey = newIdempotencyKey('payment');
+    _otpController.clear();
     setState(() {
+      _challenge = null;
       _errorMessage = null;
     });
   }
 
-  void _goToPinSetup() {
-    if (_submitting) return;
-    final router = GoRouter.of(context);
-    Navigator.of(context).pop();
-    router.push('/profile/pin');
-  }
+  _PaymentIntent? _validatedIntent() {
+    if (!_formKey.currentState!.validate()) return null;
 
-  Future<void> _submit() async {
-    if (_submitting) return;
-    FocusScope.of(context).unfocus();
-
-    setState(() => _errorMessage = null);
-    if (!_formKey.currentState!.validate()) return;
-
-    final pinStatus = ref.read(pinStatusProvider).value;
-    if (pinStatus != null && !pinStatus.hasPin) {
-      setState(() => _errorMessage = 'PIN transaksi belum dibuat.');
-      return;
-    }
-    if (pinStatus != null && pinStatus.isLocked) {
-      setState(() {
-        _errorMessage = pinStatus.remainingLockSeconds > 0
-            ? 'PIN terkunci sementara. Coba lagi dalam ${(pinStatus.remainingLockSeconds / 60).ceil()} menit.'
-            : 'PIN terkunci sementara. Coba lagi beberapa saat.';
-      });
-      return;
-    }
-
-    double? amount;
-    List<int>? installmentIds;
     if (widget.payoff) {
       final quote = ref.read(payoffQuoteProvider(widget.loanId)).value;
       if (quote == null || quote.total <= 0) {
         setState(() {
           _errorMessage = 'Perhitungan pelunasan belum tersedia.';
         });
-        return;
+        return null;
       }
-      amount = quote.total;
-    } else {
-      amount = double.tryParse(_amountController.text.trim());
-      if (amount == null || amount <= 0) {
-        setState(() {
-          _errorMessage = 'Nominal pembayaran harus lebih dari nol.';
-        });
-        return;
-      }
-      if (!_meetsMinimum(amount)) {
-        setState(() {
-          _errorMessage = _minimumMessage;
-        });
-        return;
-      }
-      final selectedIds = _selectedInstallments
-          .map((item) => item.id)
-          .where((id) => id > 0)
-          .toList();
-      if (selectedIds.isEmpty && (widget.installment?.id ?? 0) > 0) {
-        selectedIds.add(widget.installment!.id);
-      }
-      if (selectedIds.isNotEmpty) {
-        installmentIds = selectedIds;
-      }
+      return _PaymentIntent(amount: quote.total);
     }
 
-    final pin = _pinController.text.trim();
+    final amount = double.tryParse(_amountController.text.trim());
+    if (amount == null || amount <= 0) {
+      setState(() {
+        _errorMessage = 'Nominal pembayaran harus lebih dari nol.';
+      });
+      return null;
+    }
+    if (!_meetsMinimum(amount)) {
+      setState(() {
+        _errorMessage = _minimumMessage;
+      });
+      return null;
+    }
+
+    final selectedIds = _selectedInstallments
+        .map((item) => item.id)
+        .where((id) => id > 0)
+        .toList();
+    if (selectedIds.isEmpty && (widget.installment?.id ?? 0) > 0) {
+      selectedIds.add(widget.installment!.id);
+    }
+
+    return _PaymentIntent(
+      amount: amount,
+      installmentIds: selectedIds.isEmpty ? null : selectedIds,
+    );
+  }
+
+  Future<void> _requestOtp() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _errorMessage = null);
+
+    final intent = _validatedIntent();
+    if (intent == null) return;
+
+    setState(() => _requestingOtp = true);
+
+    try {
+      final repository = ref.read(loanRepositoryProvider);
+      final challenge = widget.payoff
+          ? await repository.requestPayoffOtp(
+              loanId: widget.loanId,
+              idempotencyKey: newIdempotencyKey('payoff-otp'),
+            )
+          : await repository.requestPaymentOtp(
+              loanId: widget.loanId,
+              installmentIds: intent.installmentIds,
+              amount: intent.amount,
+              idempotencyKey: newIdempotencyKey('payment-otp'),
+            );
+
+      if (!mounted) return;
+      setState(() {
+        _challenge = challenge;
+        _otpController.clear();
+        _errorMessage = null;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _errorMessage = error.firstError);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Gagal mengirim kode OTP. Silakan coba lagi.';
+      });
+    } finally {
+      if (mounted) setState(() => _requestingOtp = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+
+    final challenge = _challenge;
+    if (challenge == null) {
+      await _requestOtp();
+      return;
+    }
+
+    setState(() => _errorMessage = null);
+
+    final code = _otpController.text.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      setState(() => _errorMessage = 'Kode OTP harus 6 digit angka.');
+      return;
+    }
+
+    final intent = _validatedIntent();
+    if (intent == null) return;
+
     setState(() {
       _submitting = true;
       _errorMessage = null;
@@ -391,19 +438,21 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
       final result = widget.payoff
           ? await repository.payoffLoan(
               loanId: widget.loanId,
-              pin: pin,
+              otpChallengeId: challenge.challengeId,
+              otpCode: code,
               idempotencyKey: _idempotencyKey,
             )
           : await repository.payInstallment(
               loanId: widget.loanId,
-              installmentIds: installmentIds,
-              amount: amount,
-              pin: pin,
+              installmentIds: intent.installmentIds,
+              amount: intent.amount,
+              otpChallengeId: challenge.challengeId,
+              otpCode: code,
               idempotencyKey: _idempotencyKey,
             );
 
       if (!mounted) return;
-      _pinController.clear();
+      _otpController.clear();
       ref.invalidate(accountProvider);
       ref.invalidate(loansProvider);
       ref.invalidate(loanDetailProvider(widget.loanId));
@@ -417,9 +466,13 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
     } on ApiException catch (error) {
       if (!mounted) return;
       final statusCode = error.statusCode;
+      final otpRejected = error.fieldErrors.containsKey('otp_code');
       setState(() {
-        _pinController.clear();
+        _otpController.clear();
         _errorMessage = error.firstError;
+        if (statusCode != null && !otpRejected) {
+          _challenge = null;
+        }
         if (statusCode == null || statusCode >= 500) {
           // Keep the key so retrying the same request stays idempotent.
         } else {
@@ -428,11 +481,10 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
           );
         }
       });
-      ref.invalidate(pinStatusProvider);
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _pinController.clear();
+        _otpController.clear();
         _errorMessage = 'Pembayaran gagal diproses. Silakan coba lagi.';
       });
     } finally {
@@ -443,13 +495,12 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
   @override
   Widget build(BuildContext context) {
     final accountAsync = ref.watch(accountProvider);
-    final pinAsync = ref.watch(pinStatusProvider);
     final quoteAsync = widget.payoff
         ? ref.watch(payoffQuoteProvider(widget.loanId))
         : null;
 
     return PopScope(
-      canPop: !_submitting,
+      canPop: !_busy,
       child: Container(
         decoration: BoxDecoration(
           color: AppTheme.surface,
@@ -485,7 +536,7 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
                   _SheetHeader(
                     payoff: widget.payoff,
                     selectedInstallments: _selectedInstallments,
-                    submitting: _submitting,
+                    submitting: _busy,
                     onClose: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(height: 16),
@@ -501,18 +552,11 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
                         onRetry: () =>
                             ref.invalidate(payoffQuoteProvider(widget.loanId)),
                       ),
-                      data: (quote) => _buildForm(
-                        accountAsync: accountAsync,
-                        pinAsync: pinAsync,
-                        quote: quote,
-                      ),
+                      data: (quote) =>
+                          _buildForm(accountAsync: accountAsync, quote: quote),
                     )
                   else
-                    _buildForm(
-                      accountAsync: accountAsync,
-                      pinAsync: pinAsync,
-                      quote: null,
-                    ),
+                    _buildForm(accountAsync: accountAsync, quote: null),
                 ],
               ),
             ),
@@ -524,20 +568,15 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
 
   Widget _buildForm({
     required AsyncValue<CustomerAccount> accountAsync,
-    required AsyncValue<PinStatus> pinAsync,
     required PayoffQuote? quote,
   }) {
     final account = accountAsync.value;
-    final pinStatus = pinAsync.value;
-    final pinLoading = pinAsync.isLoading && !pinAsync.hasValue;
-    final pinMissing = pinStatus != null && !pinStatus.hasPin;
-    final pinLocked = pinStatus != null && pinStatus.isLocked;
     final accountInsufficient =
         widget.payoff &&
         quote != null &&
         account != null &&
         account.balance + 0.01 < quote.total;
-    final submitBlocked = _submitting || pinLoading || pinMissing || pinLocked;
+    final submitBlocked = _busy;
 
     return Form(
       key: _formKey,
@@ -570,7 +609,7 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
                   for (var i = 1; i <= _payableInstallments.length; i++)
                     DropdownMenuItem<int>(value: i, child: Text('$i angsuran')),
                 ],
-                onChanged: _submitting ? null : _onInstallmentCountChanged,
+                onChanged: _busy ? null : _onInstallmentCountChanged,
               ),
               const SizedBox(height: 6),
               Text(
@@ -615,7 +654,7 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
                 ),
                 TextButton(
                   key: const Key('payment-fill-full-button'),
-                  onPressed: _submitting ? null : _fillFullAmount,
+                  onPressed: _busy ? null : _fillFullAmount,
                   style: TextButton.styleFrom(
                     minimumSize: const Size(0, 32),
                     padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -634,7 +673,7 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
             TextFormField(
               key: const Key('payment-amount-field'),
               controller: _amountController,
-              enabled: !_submitting,
+              enabled: !_busy,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -708,24 +747,26 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
             ),
             const SizedBox(height: 14),
           ],
-          if (pinMissing) ...[
+          if (_challenge == null) ...[
             const _NoticeBox(
-              background: AppTheme.warningTint,
-              tone: AppTheme.warning,
-              icon: Icons.lock_outline_rounded,
+              background: AppTheme.skyTint,
+              tone: AppTheme.info,
+              icon: Icons.mark_email_unread_outlined,
               text:
-                  'PIN transaksi belum dibuat. Buat PIN terlebih dahulu untuk melanjutkan pembayaran.',
+                  'Kode OTP akan dikirim ke email terdaftar untuk mengonfirmasi transaksi ini.',
             ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              key: const Key('payment-setup-pin-button'),
-              onPressed: _submitting ? null : _goToPinSetup,
-              icon: const Icon(Icons.lock_reset_rounded, size: 19),
-              label: const Text('Buat PIN Transaksi'),
-            ),
+            const SizedBox(height: 16),
           ] else ...[
+            _NoticeBox(
+              background: AppTheme.limeTint,
+              tone: AppTheme.ink,
+              icon: Icons.mark_email_read_outlined,
+              text:
+                  'Kode OTP dikirim ke ${_challenge!.maskedEmail}. Kode berlaku selama 5 menit dan hanya dapat digunakan satu kali.',
+            ),
+            const SizedBox(height: 14),
             const Text(
-              'PIN transaksi',
+              'Kode OTP',
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w800,
@@ -734,14 +775,14 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
             ),
             const SizedBox(height: 6),
             TextFormField(
-              key: const Key('payment-pin-field'),
-              controller: _pinController,
-              enabled: !_submitting && !pinLocked,
-              obscureText: true,
+              key: const Key('payment-otp-field'),
+              controller: _otpController,
+              enabled: !_busy,
               keyboardType: TextInputType.number,
               textInputAction: TextInputAction.done,
               textAlign: TextAlign.center,
               maxLength: 6,
+              autofillHints: const [AutofillHints.oneTimeCode],
               inputFormatters: <TextInputFormatter>[
                 FilteringTextInputFormatter.digitsOnly,
               ],
@@ -758,32 +799,33 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
                 counterText: '',
               ),
               validator: (value) {
-                final pin = value?.trim() ?? '';
-                if (pin.isEmpty) return 'PIN transaksi wajib diisi.';
-                if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
-                  return 'PIN transaksi harus 6 digit angka.';
+                final code = value?.trim() ?? '';
+                if (code.isEmpty) return 'Kode OTP wajib diisi.';
+                if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+                  return 'Kode OTP harus 6 digit angka.';
                 }
                 return null;
               },
             ),
-            const SizedBox(height: 4),
-            Text(
-              pinLoading
-                  ? 'Memeriksa status PIN...'
-                  : 'PIN hanya dipakai untuk mengonfirmasi transaksi ini.',
-              style: AppTheme.typeCaption,
-            ),
-            if (pinLocked) ...[
-              const SizedBox(height: 10),
-              _NoticeBox(
-                background: AppTheme.dangerTint,
-                tone: AppTheme.danger,
-                icon: Icons.lock_clock_outlined,
-                text: pinStatus.remainingLockSeconds > 0
-                    ? 'PIN terkunci sementara. Coba lagi dalam ${(pinStatus.remainingLockSeconds / 60).ceil()} menit.'
-                    : 'PIN terkunci sementara. Coba lagi beberapa saat.',
+            const SizedBox(height: 2),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                key: const Key('payment-resend-otp-button'),
+                onPressed: _busy ? null : _requestOtp,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+                child: const Text('Kirim ulang kode OTP'),
               ),
-            ],
+            ),
           ],
           if (_errorMessage != null) ...[
             const SizedBox(height: 12),
@@ -795,44 +837,52 @@ class _LoanPaymentSheetState extends ConsumerState<_LoanPaymentSheet> {
             ),
           ],
           const SizedBox(height: 16),
-          if (!pinMissing)
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _submitting
-                        ? null
-                        : () => Navigator.of(context).pop(),
-                    child: const Text('Batal'),
-                  ),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                  child: const Text('Batal'),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton(
-                    key: const Key('payment-submit-button'),
-                    onPressed: submitBlocked ? null : _submit,
-                    child: _submitting
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(
-                            widget.payoff
-                                ? 'Lunasi Sekarang'
-                                : 'Bayar Sekarang',
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  key: const Key('payment-submit-button'),
+                  onPressed: submitBlocked
+                      ? null
+                      : (_challenge == null ? _requestOtp : _submit),
+                  child: _busy
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
                           ),
-                  ),
+                        )
+                      : Text(
+                          _challenge == null
+                              ? 'Kirim Kode OTP'
+                              : widget.payoff
+                              ? 'Konfirmasi & Lunasi'
+                              : 'Konfirmasi & Bayar',
+                        ),
                 ),
-              ],
-            ),
+              ),
+            ],
+          ),
         ],
       ),
     );
   }
+}
+
+class _PaymentIntent {
+  const _PaymentIntent({required this.amount, this.installmentIds});
+
+  final double amount;
+  final List<int>? installmentIds;
 }
 
 class _SheetHeader extends StatelessWidget {

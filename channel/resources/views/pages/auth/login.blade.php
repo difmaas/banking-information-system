@@ -2,7 +2,7 @@
     <div class="flex flex-col gap-6">
         <x-auth-header
             :title="__('Masuk ke akun Anda')"
-            :description="__('Gunakan email atau nomor HP dan kata sandi yang terdaftar.')"
+            :description="__('Gunakan email atau nomor HP dan kata sandi. Kami akan mengirim kode OTP ke email Anda.')"
         />
 
         <x-auth-session-status :status="session('status')" />

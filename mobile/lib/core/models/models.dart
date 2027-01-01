@@ -63,6 +63,31 @@ class AppUser {
   bool get isCustomer => roles.isEmpty || roles.contains('Nasabah');
 }
 
+class OtpChallenge {
+  const OtpChallenge({
+    required this.challengeId,
+    required this.maskedEmail,
+    this.expiresAt,
+    this.resendAfterSeconds = 60,
+  });
+
+  factory OtpChallenge.fromJson(Map<String, dynamic> json) {
+    return OtpChallenge(
+      challengeId: _Json.str(json['challenge_id'], ''),
+      maskedEmail: _Json.str(json['masked_email'], ''),
+      expiresAt: json['expires_at'] == null
+          ? null
+          : DateTime.tryParse(json['expires_at'].toString()),
+      resendAfterSeconds: _Json.integer(json['resend_after_seconds'], 60),
+    );
+  }
+
+  final String challengeId;
+  final String maskedEmail;
+  final DateTime? expiresAt;
+  final int resendAfterSeconds;
+}
+
 class CustomerProfile {
   const CustomerProfile({
     required this.name,
@@ -461,26 +486,6 @@ class PayoffQuote {
   final double penalty;
   final double total;
   final double advanceBalance;
-}
-
-class PinStatus {
-  const PinStatus({
-    required this.hasPin,
-    required this.isLocked,
-    this.remainingLockSeconds = 0,
-  });
-
-  factory PinStatus.fromJson(Map<String, dynamic> json) {
-    return PinStatus(
-      hasPin: _Json.boolean(json['has_pin']),
-      isLocked: _Json.boolean(json['is_locked']),
-      remainingLockSeconds: _Json.integer(json['remaining_lock_seconds']),
-    );
-  }
-
-  final bool hasPin;
-  final bool isLocked;
-  final int remainingLockSeconds;
 }
 
 class LoanNotification {

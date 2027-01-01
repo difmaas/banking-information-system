@@ -2,7 +2,8 @@
 
 use App\Contracts\CoreGateway;
 use App\Exceptions\CoreGatewayException;
-use App\Services\PinGate;
+use App\Models\OtpChallenge;
+use App\Services\OtpService;
 use Illuminate\Http\Client\ConnectionException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -29,9 +30,15 @@ new #[Title('Ajukan Kredit')] class extends Component
 
     public string $submitError = '';
 
-    public bool $needsPin = false;
+    public bool $needsOtp = false;
 
-    public string $pin = '';
+    public string $otpChallengeId = '';
+
+    public string $otpCode = '';
+
+    public string $otpMaskedEmail = '';
+
+    public string $otpExpiresAt = '';
 
     public int $step = 1;
 
@@ -51,6 +58,8 @@ new #[Title('Ajukan Kredit')] class extends Component
 
     public function updatedProductId(): void
     {
+        $this->resetOtpState();
+
         $options = $this->tenorOptions();
 
         if ($options !== [] && ! in_array((int) $this->tenor_months, $options, true)) {
@@ -62,22 +71,36 @@ new #[Title('Ajukan Kredit')] class extends Component
 
     public function updatedAmount(): void
     {
+        $this->resetOtpState();
         $this->refreshSimulation();
     }
 
     public function updatedTenorMonths(): void
     {
+        $this->resetOtpState();
         $this->refreshSimulation();
+    }
+
+    public function updatedPurpose(): void
+    {
+        $this->resetOtpState();
+    }
+
+    public function updatedConsent(): void
+    {
+        $this->resetOtpState();
     }
 
     public function setAmount(int $amount): void
     {
+        $this->resetOtpState();
         $this->amount = (string) $amount;
         $this->refreshSimulation();
     }
 
     public function setTenor(int $tenor): void
     {
+        $this->resetOtpState();
         $this->tenor_months = (string) $tenor;
         $this->refreshSimulation();
     }
@@ -117,7 +140,7 @@ new #[Title('Ajukan Kredit')] class extends Component
 
     public function previousStep(): void
     {
-        $this->cancelPin();
+        $this->resetOtpState();
         $this->submitError = '';
         $this->resetValidation();
         $this->step = max(1, $this->step - 1);
@@ -132,59 +155,73 @@ new #[Title('Ajukan Kredit')] class extends Component
     public function submit()
     {
         $this->submitError = '';
+        $this->resetValidation('otpCode');
 
-        $rules = array_merge($this->loanRules(), [
-            'purpose' => ['required', 'string', 'max:255'],
-        ]);
+        $payload = $this->validateApplicationForSubmit();
 
-        if ($this->step === 3) {
-            $rules['consent'] = ['accepted'];
-        }
-
-        $this->validate($rules, $this->validationMessages());
-
-        if ($this->missingDocuments() !== []) {
-            $this->dispatch('toast', type: 'warning', description: 'Lengkapi dokumen wajib terlebih dahulu.');
-
+        if ($payload === null) {
             return null;
         }
 
-        if (! app(PinGate::class)->isVerified()) {
-            $this->resetValidation('pin');
-            $this->needsPin = true;
-            $this->dispatch('toast', type: 'info', description: 'Masukkan PIN untuk mengonfirmasi pengajuan.');
+        $this->needsOtp = true;
+        $this->requestApplicationOtp($payload);
 
-            return null;
+        return null;
+    }
+
+    public function resendOtp(): void
+    {
+        $this->submitError = '';
+        $this->needsOtp = true;
+
+        $payload = $this->validateApplicationForSubmit();
+
+        if ($payload === null) {
+            return;
         }
 
-        return $this->submitApplication();
+        $this->requestApplicationOtp($payload);
     }
 
     public function confirmAndSubmit()
     {
         $this->submitError = '';
 
+        $payload = $this->validateApplicationForSubmit();
+
+        if ($payload === null) {
+            return null;
+        }
+
         $this->validate([
-            'pin' => ['required', 'digits:6'],
+            'otpCode' => ['required', 'digits:6'],
         ], $this->validationMessages());
 
-        if (! app(PinGate::class)->verify(auth()->user(), $this->pin)) {
-            $this->addError('pin', 'PIN tidak valid.');
+        $challenge = $this->otpChallengeId === ''
+            ? null
+            : OtpChallenge::query()->find($this->otpChallengeId);
+        $otp = app(OtpService::class);
+        $user = auth()->user();
+
+        if (
+            $challenge === null
+            || $challenge->purpose !== OtpService::PURPOSE_TRANSACTION
+            || ! $otp->verify($challenge, $this->otpCode, $user, OtpService::PURPOSE_TRANSACTION, $payload)
+        ) {
+            $this->otpCode = '';
+            $this->addError('otpCode', 'Kode OTP tidak valid atau sudah kedaluwarsa.');
 
             return null;
         }
 
-        $this->needsPin = false;
-        $this->reset('pin');
+        $this->resetOtpState();
 
         return $this->submitApplication();
     }
 
-    public function cancelPin(): void
+    public function cancelOtp(): void
     {
-        $this->needsPin = false;
-        $this->reset('pin');
-        $this->resetValidation('pin');
+        $this->resetOtpState();
     }
 
     /**
@@ -330,8 +367,8 @@ new #[Title('Ajukan Kredit')] class extends Component
             'tenor_months.max' => 'Tenor melebihi batas maksimum produk.',
             'purpose.required' => 'Tujuan pengajuan wajib diisi.',
             'purpose.max' => 'Tujuan pengajuan maksimal 255 karakter.',
-            'pin.required' => 'PIN transaksi wajib diisi.',
-            'pin.digits' => 'PIN transaksi harus 6 digit.',
+            'otpCode.required' => 'Kode OTP wajib diisi.',
+            'otpCode.digits' => 'Kode OTP harus 6 digit.',
             'consent.accepted' => 'Centang pernyataan persetujuan sebelum mengirim pengajuan.',
         ];
     }
@@ -376,15 +413,91 @@ new #[Title('Ajukan Kredit')] class extends Component
         }
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function validateApplicationForSubmit(): ?array
+    {
+        $rules = array_merge($this->loanRules(), [
+            'purpose' => ['required', 'string', 'max:255'],
+        ]);
+
+        if ($this->step === 3) {
+            $rules['consent'] = ['accepted'];
+        }
+
+        $this->validate($rules, $this->validationMessages());
+
+        if ($this->missingDocuments() !== []) {
+            $this->dispatch('toast', type: 'warning', description: 'Lengkapi dokumen wajib terlebih dahulu.');
+
+            return null;
+        }
+
+        return $this->applicationPayload();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function applicationPayload(): array
+    {
+        return [
+            'product_id' => $this->product_id,
+            'amount' => (float) $this->amount,
+            'tenor_months' => (int) $this->tenor_months,
+            'purpose' => $this->purpose,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function requestApplicationOtp(array $payload): void
+    {
+        $otp = app(OtpService::class);
+        $user = auth()->user();
+        $payloadHash = $otp->payloadHash($payload);
+        $wait = $otp->cooldownRemaining($user, OtpService::PURPOSE_TRANSACTION, $payloadHash);
+
+        if ($wait > 0) {
+            $this->addError('otpCode', 'Tunggu '.$wait.' detik sebelum mengirim ulang kode.');
+
+            return;
+        }
+
+        try {
+            $challenge = $otp->issue($user, OtpService::PURPOSE_TRANSACTION, $payload);
+        } catch (\Throwable $exception) {
+            report($exception);
+            $this->addError('otpCode', 'Gagal mengirim kode OTP. Silakan coba lagi.');
+
+            return;
+        }
+
+        $described = $otp->describe($challenge);
+        $this->otpChallengeId = (string) $described['challenge_id'];
+        $this->otpMaskedEmail = (string) $described['masked_email'];
+        $this->otpExpiresAt = $challenge->expires_at->toISOString();
+        $this->otpCode = '';
+        $this->resetValidation('otpCode');
+        $this->dispatch('toast', type: 'success', description: 'Kode OTP telah dikirim ke email Anda.');
+    }
+
+    private function resetOtpState(): void
+    {
+        $this->needsOtp = false;
+        $this->otpChallengeId = '';
+        $this->otpCode = '';
+        $this->otpMaskedEmail = '';
+        $this->otpExpiresAt = '';
+        $this->resetValidation('otpCode');
+    }
+
     private function submitApplication()
     {
         try {
-            app(CoreGateway::class)->storeCustomerLoan(auth()->id(), [
-                'product_id' => $this->product_id,
-                'amount' => (float) $this->amount,
-                'tenor_months' => (int) $this->tenor_months,
-                'purpose' => $this->purpose,
-            ]);
+            app(CoreGateway::class)->storeCustomerLoan(auth()->id(), $this->applicationPayload());
         } catch (CoreGatewayException $exception) {
             $this->handleSubmitFailure($exception);
 
@@ -701,7 +814,7 @@ new #[Title('Ajukan Kredit')] class extends Component
                     </span>
                     <div>
                         <h2 class="text-base font-extrabold">{{ __('Tinjau Pengajuan') }}</h2>
-                        <p class="mt-0.5 text-xs font-medium text-muted-foreground">{{ __('Periksa kembali data sebelum mengonfirmasi dengan PIN.') }}</p>
+                        <p class="mt-0.5 text-xs font-medium text-muted-foreground">{{ __('Periksa kembali data sebelum mengonfirmasi dengan kode OTP.') }}</p>
                     </div>
                 </div>
 
@@ -886,31 +999,31 @@ new #[Title('Ajukan Kredit')] class extends Component
         </div>
     </div>
 
-    @if ($needsPin)
+    @if ($needsOtp)
         <div
             x-data
-            x-on:keydown.escape.window="$wire.cancelPin()"
+            x-on:keydown.escape.window="$wire.cancelOtp()"
             class="fixed inset-0 z-[150] flex items-center justify-center p-4"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="pin-dialog-title"
+            aria-labelledby="otp-dialog-title"
         >
-            <div class="absolute inset-0 bg-foreground/60 backdrop-blur-sm" wire:click="cancelPin" aria-hidden="true"></div>
+            <div class="absolute inset-0 bg-foreground/60 backdrop-blur-sm" wire:click="cancelOtp" aria-hidden="true"></div>
 
             <x-ui.card class="relative w-full max-w-sm p-6 shadow-xl">
                 <div class="flex items-start justify-between gap-3">
                     <div class="flex items-center gap-3">
                         <span class="flex size-11 shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-foreground bg-brand-lime text-foreground">
-                            <x-lucide-lock class="size-5" />
+                            <x-lucide-mail class="size-5" />
                         </span>
                         <div>
-                            <h2 id="pin-dialog-title" class="text-lg font-extrabold">{{ __('Konfirmasi PIN') }}</h2>
-                            <p class="mt-1 text-sm text-muted-foreground">{{ __('Masukkan PIN untuk mengirim pengajuan.') }}</p>
+                            <h2 id="otp-dialog-title" class="text-lg font-extrabold">{{ __('Konfirmasi OTP') }}</h2>
+                            <p class="mt-1 text-sm text-muted-foreground">{{ __('Masukkan kode OTP untuk mengirim pengajuan.') }}</p>
                         </div>
                     </div>
                     <button
                         type="button"
-                        wire:click="cancelPin"
+                        wire:click="cancelOtp"
                         aria-label="{{ __('Tutup') }}"
                         class="inline-flex size-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-transparent text-muted-foreground transition-colors outline-none hover:border-foreground hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     >
@@ -918,36 +1031,75 @@ new #[Title('Ajukan Kredit')] class extends Component
                     </button>
                 </div>
 
-                <form wire:submit="confirmAndSubmit" class="mt-5 space-y-4">
-                    <x-ui.field>
-                        <x-ui.field-label for="transaction_pin">{{ __('PIN Transaksi') }}</x-ui.field-label>
-                        <x-ui.input
-                            id="transaction_pin"
-                            wire:model="pin"
-                            type="password"
-                            :toggle="false"
-                            inputmode="numeric"
-                            autocomplete="one-time-code"
-                            maxlength="6"
-                            required
-                            autofocus
-                            placeholder="••••••"
-                            class="text-center text-lg font-extrabold tracking-[0.4em]"
-                            :aria-invalid="$errors->has('pin') ? 'true' : null"
-                        />
-                        <x-ui.field-error :messages="$errors->get('pin')" />
-                        <x-ui.field-description>{{ __('PIN hanya dipakai untuk mengonfirmasi pengajuan ini.') }}</x-ui.field-description>
-                    </x-ui.field>
+                @if ($otpChallengeId === '')
+                    <form wire:submit="resendOtp" class="mt-5 space-y-4">
+                        <x-ui.field>
+                            <x-ui.field-description>{{ __('Kode OTP belum terkirim. Silakan coba kirim ulang.') }}</x-ui.field-description>
+                            <x-ui.field-error :messages="$errors->get('otpCode')" />
+                        </x-ui.field>
 
-                    <div class="flex gap-2">
-                        <x-ui.button type="button" variant="ghost" class="flex-1" wire:click="cancelPin">
-                            {{ __('Batal') }}
-                        </x-ui.button>
-                        <x-ui.button type="submit" class="flex-1" wire:loading.attr="disabled" wire:target="confirmAndSubmit">
-                            {{ __('Kirim') }}
-                        </x-ui.button>
+                        <div class="flex gap-2">
+                            <x-ui.button type="button" variant="ghost" class="flex-1" wire:click="cancelOtp">
+                                {{ __('Batal') }}
+                            </x-ui.button>
+                            <x-ui.button type="submit" class="flex-1" wire:loading.attr="disabled" wire:target="resendOtp">
+                                {{ __('Kirim Kode OTP') }}
+                            </x-ui.button>
+                        </div>
+                    </form>
+                @else
+                    <div class="mt-5 rounded-2xl border-[1.5px] border-foreground/15 bg-muted/50 px-4 py-3 text-xs font-medium leading-5 text-muted-foreground">
+                        <div class="flex items-start gap-2">
+                            <x-lucide-mail class="mt-0.5 size-4 shrink-0 text-foreground" />
+                            <span>{{ __('Kode OTP telah dikirim ke :email.', ['email' => $otpMaskedEmail]) }}</span>
+                        </div>
+                        <p class="mt-1 pl-6">
+                            {{ __('Kode berlaku sampai :time dan hanya dapat digunakan satu kali.', ['time' => \Illuminate\Support\Carbon::parse($otpExpiresAt)->format('H:i')]) }}
+                        </p>
                     </div>
-                </form>
+
+                    <form wire:submit="confirmAndSubmit" class="mt-4 space-y-4">
+                        <x-ui.field>
+                            <x-ui.field-label for="loan_otp_code">{{ __('Kode OTP') }}</x-ui.field-label>
+                            <x-ui.input
+                                id="loan_otp_code"
+                                wire:model="otpCode"
+                                type="text"
+                                inputmode="numeric"
+                                autocomplete="one-time-code"
+                                maxlength="6"
+                                required
+                                autofocus
+                                placeholder="••••••"
+                                class="text-center text-lg font-extrabold tracking-[0.4em]"
+                                :aria-invalid="$errors->has('otpCode') ? 'true' : null"
+                            />
+                            <x-ui.field-error :messages="$errors->get('otpCode')" />
+                            <x-ui.field-description>{{ __('Kode OTP hanya dipakai untuk mengonfirmasi pengajuan ini.') }}</x-ui.field-description>
+                        </x-ui.field>
+
+                        <div class="flex justify-end">
+                            <button
+                                type="button"
+                                wire:click="resendOtp"
+                                wire:loading.attr="disabled"
+                                wire:target="resendOtp"
+                                class="inline-flex items-center rounded-full px-2 py-1 text-xs font-bold text-muted-foreground underline-offset-4 transition-colors outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
+                            >
+                                {{ __('Kirim ulang kode OTP') }}
+                            </button>
+                        </div>
+
+                        <div class="flex gap-2">
+                            <x-ui.button type="button" variant="ghost" class="flex-1" wire:click="cancelOtp">
+                                {{ __('Batal') }}
+                            </x-ui.button>
+                            <x-ui.button type="submit" class="flex-1" wire:loading.attr="disabled" wire:target="confirmAndSubmit">
+                                {{ __('Verifikasi & Kirim') }}
+                            </x-ui.button>
+                        </div>
+                    </form>
+                @endif
             </x-ui.card>
         </div>
     @endif

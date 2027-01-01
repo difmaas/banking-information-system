@@ -8,6 +8,7 @@ use App\Services\CoreGateway\HttpCoreGateway;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 
 beforeEach(function () {
     config([
@@ -94,8 +95,7 @@ test('http gateway forwards explicit idempotency keys for payment and payoff', f
         && str_ends_with($request->url(), '/customers/1/loans/2/payments')
         && $request->hasHeader('Idempotency-Key', 'payment-key')
         && (int) $request['installment_id'] === 3
-        && (float) $request['amount'] === 100000.0
-        && ! isset($request['pin']));
+        && (float) $request['amount'] === 100000.0);
 
     Http::assertSent(fn (HttpRequest $request): bool => $request->method() === 'POST'
         && str_ends_with($request->url(), '/customers/1/loans/2/payoff')
@@ -125,8 +125,7 @@ test('http gateway forwards installment ids for multi-installment payment', func
         && str_ends_with($request->url(), '/customers/1/loans/2/payments')
         && $request->hasHeader('Idempotency-Key', 'multi-key')
         && $request['installment_ids'] === [3, 4]
-        && ! isset($request['installment_id'])
-        && ! isset($request['pin']));
+        && ! isset($request['installment_id']));
 });
 
 test('http gateway maps core errors to CoreGatewayException', function () {
@@ -167,7 +166,9 @@ test('create customer payload contains channel user id and provided nik', functi
         ->and($log->request['phone'])->toBe('[redacted]');
 });
 
-test('api login provisions the core customer', function () {
+test('api login provisions the core customer after OTP verification', function () {
+    Mail::fake();
+
     $user = User::factory()->create([
         'password' => Hash::make('password'),
     ]);
@@ -176,9 +177,14 @@ test('api login provisions the core customer', function () {
         'http://localhost:8001/api/internal/v1/customers' => Http::response(['id' => $user->id], 201),
     ]);
 
-    $this->postJson('/api/v1/auth/login', [
+    $challengeId = $this->postJson('/api/v1/auth/login', [
         'email' => $user->email,
         'password' => 'password',
+    ])->assertOk()->json('data.challenge_id');
+
+    $this->postJson('/api/v1/auth/login/otp/verify', [
+        'challenge_id' => $challengeId,
+        'otp_code' => captureOtpCode($user->email),
     ])->assertOk();
 
     Http::assertSent(fn (HttpRequest $request): bool => $request['channel_user_id'] === $user->id);
